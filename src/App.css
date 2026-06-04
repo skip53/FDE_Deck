@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@import "@xyflow/react/dist/style.css";
+
+:root {
+  font-family:
+    ui-sans-serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  color: #1e211d;
+  background: #ece7dc;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.react-flow__pane {
+  cursor: grab;
+}
+
+.react-flow__pane:active {
+  cursor: grabbing;
+}
+
+.react-flow__node-default,
+.react-flow__node-input,
+.react-flow__node-output {
+  border: 1px solid #22261f;
+  border-radius: 4px;
+  background: #fffdf7;
+  box-shadow: 5px 5px 0 #22261f;
+  color: #1e211d;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.react-flow__edge-path {
+  stroke: #246b5a;
+  stroke-width: 2;
+}
+
+.react-flow__edge.animated path {
+  stroke-dasharray: 8;
+}
+
+.react-flow__controls {
+  border: 1px solid #22261f;
+  box-shadow: 4px 4px 0 #22261f;
+}
