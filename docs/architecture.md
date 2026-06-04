@@ -1,172 +1,175 @@
-# PRODUCT.md
+# architecture.md
 
-## 产品名称
+## 项目名称
 
-本地项目看板
+Pixel Knowledge Lab / Playground
 
-## 产品简介
+## 架构定位
 
-本项目是一个本地运行的 AI 开发项目看板，用来帮助用户管理多个并行开发的项目。
+本项目是一个 Mac 本地优先的 AI 方法论运行台。
 
-页面左侧是项目看板，右侧是 Agent 对话面板。
+底座负责输入管理、卡片运行、模型调用、结构化输出、图谱渲染、本地保存和导出。
 
-用户可以手动新增项目卡片，也可以通过右侧 Agent 面板用自然语言新增、删除或修改项目卡片。
+方法论能力通过 Method Card 扩展。第一版聚焦 Ontology Workbench。
 
-## 目标用户
+## 技术栈
 
-本项目面向正在学习 AI 编程、使用 Codex、Claude Code、Cursor 等工具开发项目的个人开发者或小团队。
+- 桌面壳：Tauri v2
+- 前端：React + TypeScript + Vite
+- 样式：Tailwind CSS
+- 图谱：React Flow
+- AI 调用：Tauri Rust command + OpenAI-compatible `/v1/chat/completions`
+- 本地数据：第一版可用浏览器本地存储或 IndexedDB，后续升级 SQLite
+- 结构校验：TypeScript 类型，后续引入 Zod 或 JSON Schema
 
-## 核心问题
+## 架构目标
 
-当用户同时开发多个项目时，容易遇到这些问题：
+- 桌面本地优先，API Key 不进入仓库。
+- Base OS 与 Method Card 解耦。
+- 所有视图尽量来自同一份结构化结果。
+- 先完成 MVP 闭环，不引入云端协作。
+- AI 返回必须尽量结构化，可解析、可保存、可导出。
 
-- 不知道每个项目当前处于什么状态。
-- 忘记每个项目主要使用哪个开发工具。
-- 项目状态需要手动维护，操作麻烦。
-- 希望通过自然语言快速新增、删除或修改项目卡片。
+## 顶层结构
 
-## 页面布局
+1. Input Layer：文本、上传资料、补充上下文
+2. Source Processing Layer：文本抽取、摘要、来源引用
+3. Method Card Runtime：卡片定义、Prompt Chain、输出 schema、运行状态
+4. Model Provider Layer：OpenAI-compatible 统一适配
+5. Artifact Layer：Graph、Memo、Prop/Table、JSON
+6. Storage Layer：Case、Source、Run、Artifact、Settings
+7. UI Layer：三栏 Playground 与设置面板
 
-页面分为两个区域：
+## 页面架构
 
-1. 左侧是项目看板区域，宽度为 calc(100% - 380px)。
-2. 右侧是 Agent 对话面板，固定宽度为 380px。
+页面采用三栏布局：
 
-左侧看板用于展示项目卡片。
+1. 左侧 Context Input Panel，用于输入文本、管理 Source、补充问题。
+2. 中间 Method Cartridge Rack，用于展示卡片、启用卡片、运行分析。
+3. 右侧 Artifact Workspace，用于展示 Graph、Memo、Prop/Table 和 Inspector。
 
-右侧 Agent 面板用于接收用户自然语言输入，并根据用户意图修改看板数据。
+第一版以单 Case 页面为主，不做多工作区和复杂路由。
 
-## 看板状态
+## 核心数据对象
 
-第一版只支持以下 4 个状态：
+- Case：一次具体分析对象，例如某个产品想法或客户情境。
+- Source：输入资料，例如文本、PDF 提取文本、Markdown、TXT。
+- Method Card：方法论卡片，例如 Ontology、Tractatus、FDE。
+- Run：一次执行记录，包含输入快照、卡片、模型、参数、状态、耗时。
+- Artifact：输出成果，例如 Graph、Memo、JSON、Markdown。
+- Settings：模型提供商、Base URL、默认模型、本地保存偏好。
 
-- 规划中
-- 进行中
-- 阻塞中
-- 已完成
+## Method Card Contract
 
-内部状态值：
+每张卡片至少包含：
 
-- planning
-- in_progress
-- blocked
-- done
+- id
+- name
+- purpose
+- inputContract
+- processSteps
+- outputSchema
+- promptChain
+- modelPolicy
+- viewMapping
+- version
 
-## 项目卡片字段
+第一版只实现内置 Ontology Card。
 
-每个项目卡片只包含以下字段：
+其他卡片可以展示为 Coming Soon，但不要提前实现复杂插件系统。
 
-- 项目名称
-- 使用工具
-- 当前状态
-- 更新时间
+## Universal Knowledge Object
 
-使用工具只支持：
+AI 输出应收敛到统一结构：
 
-- Codex
-- Claude Code
-- Cursor
+- summary：输入情境概括
+- coreQuestion：核心问题
+- nodes：图谱节点
+- edges：图谱关系
+- claims：事实、假设、结论
+- evidence：来源和证据
+- openQuestions：待澄清问题
+- memo：结构化分析文档
+- metadata：caseId、runId、cardId、model、createdAt
 
-## 手动新增项目
+Graph View 使用 nodes / edges。
 
-用户可以点击“新增项目”按钮，打开弹框表单。
+Memo View 使用 memo。
 
-弹框表单包含：
+Prop 或 Table 未来使用 claims / evidence / openQuestions。
 
-- 项目名称
-- 使用工具
-- 当前状态
+## 模型调用架构
 
-用户提交后，系统创建一张新的项目卡片，并显示在对应状态列中。
+前端通过 `src/lib/ai/openaiCompatible.ts` 调用 Tauri command。
 
-## 拖拽功能
+Tauri Rust 层负责：
 
-用户可以拖拽项目卡片。
+- 校验 Base URL、API Key、Model、Messages。
+- 拼接 `/v1/chat/completions`。
+- 向 OpenAI-compatible provider 发起请求。
+- 将 choices、model、usage 返回给前端。
+- 将错误转成可显示的字符串。
 
-拖拽需要支持两种行为：
+前端不直接调用远程模型接口。
 
-1. 在同一个状态列中拖拽，调整卡片顺序。
-2. 拖拽到其他状态列，修改项目当前状态。
+## 本地保存
 
-拖拽完成后，需要更新项目的状态、排序和更新时间。
+第一版需要保存：
 
-拖拽过程中，任务卡片需要作为浮层显示在状态列上方，并跟随鼠标移动；原状态列中保留低透明占位，避免卡片在列容器下方或被状态列裁切。
+- Case 基本信息
+- Source 文本内容和元数据
+- Run 输入快照、卡片版本、模型参数
+- Artifact JSON、Memo、Graph 数据
+- Settings 中的非敏感配置
 
-刷新页面后，拖拽后的状态和顺序应该继续保留。
+API Key 不应写入仓库。
 
-## Agent 面板定义
+是否持久化 API Key 需要单独确认，默认仅保存在会话状态或本机安全存储方案中。
 
-右侧 Agent 面板是本项目的核心功能之一。
+## 文件处理
 
-用户可以在 Agent 面板中输入自然语言，例如：
+第一版文件上传只做轻量处理：
 
-- 帮我新增一个项目，叫 AI 简历生成器，工具用 Codex，状态是规划中。
-- 把客户管理系统改成进行中。
-- 把 Chrome 插件项目标记为阻塞中。
-- 把知识库网站的工具改成 Claude Code。
-- 删除 AI 简历生成器这个项目。
+- TXT / Markdown：直接读取文本
+- PDF：先支持基础文本提取
+- PNG / 图片：可作为 P1/P2，不进入第一版核心闭环
 
-Agent 需要识别用户意图，并返回结构化结果，让前端修改本地项目数据。
+所有 Source 应保留 sourceId。
 
-第一版优先通过 OpenRouter 识别意图；如果没有配置 OPENROUTER_API_KEY，或远程返回不可用，系统使用本地规则解析作为兜底，以保证本地看板可以继续完成新增、删除、修改状态和修改工具。
+后续节点、命题和结论需要能引用来源。
 
-## Agent 支持的操作
+## 导出
 
-第一版 Agent 只支持以下操作：
+第一版支持：
 
-1. 新增项目卡片
-2. 删除项目卡片
-3. 修改项目状态
-4. 修改项目使用工具
-5. 只回答问题，不修改数据
+- Markdown Memo 导出
+- JSON Artifact 导出
 
-## Agent 操作规则
-
-Agent 只能在用户明确表达修改意图时修改数据。
-
-如果用户只是询问项目情况，Agent 只回答问题，不修改数据。
-
-如果用户要求删除项目，但存在多个同名项目，Agent 必须询问用户确认，不能直接删除。
-
-如果用户提到的项目不存在，Agent 应该提示用户未找到项目，并询问是否需要新建。
-
-如果用户输入的信息不完整，Agent 应该向用户追问必要信息。
-
-## 本地数据要求
-
-项目数据保存在浏览器本地 IndexedDB 中。
-
-刷新页面后，项目数据应该继续存在。
-
-本项目不使用后端数据库。
+后续再考虑 PNG 图谱、PDF、CSV。
 
 ## 当前版本范围
 
-第一版需要完成：
+第一版架构只需要支撑：
 
-- 展示项目看板
-- 通过弹框表单新增项目卡片
-- 拖拽项目卡片调整状态和顺序
-- 使用 IndexedDB 保存项目数据
-- 刷新页面后恢复项目数据
-- 支持右侧 Agent 面板
-- Agent 支持新增项目
-- Agent 支持删除项目
-- Agent 支持修改项目状态
-- Agent 支持修改项目使用工具
-- 支持基础错误提示
-- 未配置 OpenRouter 时，支持本地规则解析兜底
+- 单页面 Playground
+- 文本输入和轻量 Source 管理
+- Ontology Card 运行
+- OpenAI-compatible 模型调用
+- Graph View 和 Memo View
+- 本地保存 Run
+- Markdown / JSON 导出
+- 基础错误状态
 
 ## 暂不支持
 
-第一版不做以下功能：
+第一版不做以下架构能力：
 
 - 用户登录
 - 云端同步
 - 团队协作
-- 真实 GitHub API 集成
-- 后端数据库
-- 支付功能
-- 项目详情页
-- 复杂筛选
-- 多工作区
+- 卡片市场
+- 多模型并行评测
+- 自定义卡片 Builder
+- 复杂文件解析流水线
+- 长期向量知识库
+- 后端数据库服务

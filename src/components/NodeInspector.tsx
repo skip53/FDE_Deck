@@ -1,0 +1,88 @@
+import type { KnowledgeEdge, KnowledgeNode } from "../types";
+
+interface NodeInspectorProps {
+  node?: KnowledgeNode;
+  nodes: KnowledgeNode[];
+  edges: KnowledgeEdge[];
+}
+
+function formatConfidence(value?: number) {
+  if (typeof value !== "number") return "n/a";
+  return `${Math.round(value * 100)}%`;
+}
+
+export function NodeInspector({ node, nodes, edges }: NodeInspectorProps) {
+  if (!node) {
+    return (
+      <aside className="border-l border-[#232821] bg-[#f5efe2] p-4 text-sm text-[#626a5b]">
+        <p className="text-[11px] font-black uppercase text-[#6f5f35]">Node Inspector</p>
+        <p className="mt-3 leading-6">Select a graph node to inspect its type, references, and relations.</p>
+      </aside>
+    );
+  }
+
+  const nodeById = new Map(nodes.map((item) => [item.id, item]));
+  const relatedEdges = edges.filter((edge) => edge.source === node.id || edge.target === node.id);
+
+  return (
+    <aside className="min-h-0 overflow-auto border-l border-[#232821] bg-[#f5efe2] p-4">
+      <p className="text-[11px] font-black uppercase text-[#6f5f35]">Node Inspector</p>
+      <h3 className="mt-2 text-xl font-black leading-tight">{node.label}</h3>
+      <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+        <div className="border border-[#d1c7b5] bg-[#fffaf0] p-2">
+          <span className="font-black uppercase text-[#6f5f35]">Type</span>
+          <p className="mt-1 font-bold">{node.type}</p>
+        </div>
+        <div className="border border-[#d1c7b5] bg-[#fffaf0] p-2">
+          <span className="font-black uppercase text-[#6f5f35]">Confidence</span>
+          <p className="mt-1 font-bold">{formatConfidence(node.confidence)}</p>
+        </div>
+      </div>
+
+      {node.description ? (
+        <section className="mt-4">
+          <p className="text-[11px] font-black uppercase text-[#6f5f35]">Description</p>
+          <p className="mt-2 text-sm leading-6">{node.description}</p>
+        </section>
+      ) : null}
+
+      <section className="mt-4">
+        <p className="text-[11px] font-black uppercase text-[#6f5f35]">Source Refs</p>
+        {node.sourceRefs?.length ? (
+          <div className="mt-2 space-y-2">
+            {node.sourceRefs.map((ref) => (
+              <div key={`${ref.sourceId}-${ref.quote || ref.note || ref.locator}`} className="border border-[#d1c7b5] bg-[#fffaf0] p-2 text-xs leading-5">
+                <p className="font-black">{ref.sourceId}</p>
+                {ref.quote ? <p className="mt-1">{ref.quote}</p> : null}
+                {ref.note ? <p className="mt-1 text-[#626a5b]">{ref.note}</p> : null}
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-[#626a5b]">No source refs.</p>
+        )}
+      </section>
+
+      <section className="mt-4">
+        <p className="text-[11px] font-black uppercase text-[#6f5f35]">Related Edges</p>
+        {relatedEdges.length > 0 ? (
+          <div className="mt-2 space-y-2">
+            {relatedEdges.map((edge) => {
+              const otherNodeId = edge.source === node.id ? edge.target : edge.source;
+              const otherNode = nodeById.get(otherNodeId);
+              return (
+                <div key={edge.id} className="border border-[#d1c7b5] bg-[#fffaf0] p-2 text-xs leading-5">
+                  <p className="font-black">{edge.label || edge.type || "relates to"}</p>
+                  <p className="mt-1 text-[#626a5b]">{otherNode?.label || otherNodeId}</p>
+                  {edge.description ? <p className="mt-1">{edge.description}</p> : null}
+                </div>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-[#626a5b]">No related edges.</p>
+        )}
+      </section>
+    </aside>
+  );
+}

@@ -3,13 +3,12 @@
 
 :root {
   font-family:
-    ui-sans-serif,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
+    "Avenir Next",
+    "DIN Alternate",
+    "Helvetica Neue",
     sans-serif;
-  color: #1e211d;
-  background: #ece7dc;
+  color: #20251f;
+  background: #d8d2c3;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -33,6 +32,23 @@ textarea {
   font: inherit;
 }
 
+button {
+  transition:
+    transform 120ms ease,
+    box-shadow 120ms ease,
+    background-color 120ms ease;
+}
+
+button:not(:disabled):active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+textarea,
+input {
+  border-radius: 0;
+}
+
 .react-flow__pane {
   cursor: grab;
 }
@@ -44,17 +60,12 @@ textarea {
 .react-flow__node-default,
 .react-flow__node-input,
 .react-flow__node-output {
-  border: 1px solid #22261f;
   border-radius: 4px;
-  background: #fffdf7;
-  box-shadow: 5px 5px 0 #22261f;
-  color: #1e211d;
   font-size: 12px;
-  font-weight: 700;
 }
 
 .react-flow__edge-path {
-  stroke: #246b5a;
+  stroke: #244f46;
   stroke-width: 2;
 }
 
@@ -62,7 +73,18 @@ textarea {
   stroke-dasharray: 8;
 }
 
-.react-flow__controls {
-  border: 1px solid #22261f;
-  box-shadow: 4px 4px 0 #22261f;
+.react-flow__controls,
+.react-flow__minimap {
+  border: 1px solid #232821;
+  border-radius: 0;
+  box-shadow: 4px 4px 0 #232821;
+}
+
+.react-flow__controls-button {
+  border-bottom: 1px solid #232821;
+}
+
+::selection {
+  background: #c49a32;
+  color: #20251f;
 }

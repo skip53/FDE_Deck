@@ -1,264 +1,351 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArtifactWorkspace, type ArtifactView } from "./components/ArtifactWorkspace";
+import { ContextInputPanel } from "./components/ContextInputPanel";
+import { MethodCartridgeRack } from "./components/MethodCartridgeRack";
+import { getDefaultMethodCard, methodCards } from "./lib/cards/methodCards";
 import {
-  Background,
-  Controls,
-  MiniMap,
-  ReactFlow,
-  type Edge,
-  type Node,
-} from "@xyflow/react";
+  artifactToJson,
+  buildMemoMarkdown,
+  downloadTextFile,
+  makeExportFileName,
+} from "./lib/export/exporters";
+import { createId, nowIso } from "./lib/id";
 import {
-  createChatCompletion,
-  getFirstAssistantText,
-  type ChatMessage,
-} from "./lib/ai/openaiCompatible";
+  createPendingRun,
+  executeMethodCard,
+  validateRunInputs,
+} from "./lib/runtime/cardRuntime";
+import { createTextSource, readFileAsSource } from "./lib/source/fileSources";
+import {
+  loadWorkspaceState,
+  saveWorkspaceState,
+  type StoredWorkspaceState,
+} from "./lib/storage/localStore";
+import type { Artifact, CaseRecord, ModelSettings, Run, Source } from "./types";
 import "./App.css";
 
-const initialNodes: Node[] = [
-  {
-    id: "ingest",
-    type: "input",
-    position: { x: 40, y: 96 },
-    data: { label: "Data Ingest" },
-  },
-  {
-    id: "normalize",
-    position: { x: 270, y: 42 },
-    data: { label: "Normalization" },
-  },
-  {
-    id: "model",
-    position: { x: 500, y: 118 },
-    data: { label: "OpenAI Adapter" },
-  },
-  {
-    id: "graph",
-    position: { x: 730, y: 42 },
-    data: { label: "Graph View" },
-  },
-  {
-    id: "review",
-    type: "output",
-    position: { x: 960, y: 118 },
-    data: { label: "Operator Review" },
-  },
-];
+const defaultSettings: ModelSettings = {
+  baseUrl: import.meta.env.VITE_OPENAI_BASE_URL ?? "https://api.openai.com",
+  model: import.meta.env.VITE_OPENAI_MODEL ?? "",
+  temperature: getDefaultMethodCard().modelPolicy.defaultTemperature,
+};
 
-const initialEdges: Edge[] = [
-  {
-    id: "ingest-normalize",
-    source: "ingest",
-    target: "normalize",
-    animated: true,
-    label: "events",
-  },
-  {
-    id: "normalize-model",
-    source: "normalize",
-    target: "model",
-    animated: true,
-    label: "context",
-  },
-  {
-    id: "model-graph",
-    source: "model",
-    target: "graph",
-    label: "nodes",
-  },
-  {
-    id: "graph-review",
-    source: "graph",
-    target: "review",
-    label: "insight",
-  },
-];
+function createDefaultCase(): CaseRecord {
+  const createdAt = nowIso();
+  return {
+    id: createId("case"),
+    title: "Untitled Ontology Case",
+    createdAt,
+    updatedAt: createdAt,
+  };
+}
 
-const defaultMessages: ChatMessage[] = [
-  {
-    role: "system",
-    content:
-      "You are an operations assistant. Return concise, structured analysis.",
-  },
-];
+function createInitialState(): StoredWorkspaceState {
+  const saved = loadWorkspaceState();
+  if (saved) return saved;
+
+  return {
+    caseRecord: createDefaultCase(),
+    sources: [],
+    runs: [],
+    artifacts: [],
+    settings: defaultSettings,
+  };
+}
+
+function nextSourceTitle(text: string, count: number) {
+  const firstLine = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  return firstLine ? firstLine.slice(0, 54) : `Pasted Source ${count + 1}`;
+}
+
+function replaceRun(runs: Run[], updatedRun: Run) {
+  return runs.map((run) => (run.id === updatedRun.id ? updatedRun : run));
+}
 
 function App() {
-  const [baseUrl, setBaseUrl] = useState(
-    import.meta.env.VITE_OPENAI_BASE_URL ?? "https://api.openai.com",
+  const initialState = useMemo(createInitialState, []);
+  const [caseRecord, setCaseRecord] = useState(initialState.caseRecord);
+  const [sources, setSources] = useState<Source[]>(initialState.sources);
+  const [runs, setRuns] = useState<Run[]>(initialState.runs);
+  const [artifacts, setArtifacts] = useState<Artifact[]>(initialState.artifacts);
+  const [settings, setSettings] = useState<ModelSettings>(initialState.settings);
+  const [selectedRunId, setSelectedRunId] = useState<string | undefined>(
+    initialState.selectedRunId,
   );
-  const [model, setModel] = useState(
-    import.meta.env.VITE_OPENAI_MODEL ?? "model-name",
+  const [selectedSourceId, setSelectedSourceId] = useState<string | undefined>(
+    initialState.sources[0]?.id,
   );
+  const [selectedCardId, setSelectedCardId] = useState(getDefaultMethodCard().id);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | undefined>();
+  const [activeView, setActiveView] = useState<ArtifactView>("graph");
+  const [draftText, setDraftText] = useState("");
   const [apiKey, setApiKey] = useState("");
-  const [prompt, setPrompt] = useState(
-    "Summarize the current graph pipeline in three operational checkpoints.",
-  );
-  const [answer, setAnswer] = useState("");
-  const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [notice, setNotice] = useState("");
 
-  const canSend = useMemo(
-    () => Boolean(baseUrl.trim() && model.trim() && apiKey.trim() && prompt.trim()),
-    [apiKey, baseUrl, model, prompt],
+  const selectedCard = useMemo(
+    () => methodCards.find((card) => card.id === selectedCardId) ?? getDefaultMethodCard(),
+    [selectedCardId],
   );
 
-  const runModelProbe = useCallback(async () => {
-    if (!canSend) return;
+  const selectedRun = useMemo(() => {
+    const explicitRun = runs.find((run) => run.id === selectedRunId);
+    return explicitRun ?? runs[runs.length - 1];
+  }, [runs, selectedRunId]);
 
-    setIsLoading(true);
-    setAnswer("");
-    setError("");
+  const selectedArtifact = useMemo(() => {
+    if (!selectedRun?.outputArtifactId) return undefined;
+    return artifacts.find((artifact) => artifact.id === selectedRun.outputArtifactId);
+  }, [artifacts, selectedRun]);
+
+  const validationMessage = useMemo(
+    () => validateRunInputs(selectedCard, sources, settings, apiKey) ?? "",
+    [apiKey, selectedCard, settings, sources],
+  );
+
+  useEffect(() => {
+    try {
+      saveWorkspaceState({
+        caseRecord,
+        sources,
+        runs,
+        artifacts,
+        settings,
+        selectedRunId,
+      });
+    } catch (error) {
+      setNotice(`Local save failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, [artifacts, caseRecord, runs, selectedRunId, settings, sources]);
+
+  useEffect(() => {
+    const nodes = selectedArtifact?.knowledgeObject.nodes ?? [];
+    if (nodes.length === 0) {
+      setSelectedNodeId(undefined);
+      return;
+    }
+    if (!selectedNodeId || !nodes.some((node) => node.id === selectedNodeId)) {
+      setSelectedNodeId(nodes[0].id);
+    }
+  }, [selectedArtifact, selectedNodeId]);
+
+  const handleCaseTitleChange = useCallback((title: string) => {
+    setCaseRecord((current) => ({
+      ...current,
+      title,
+      updatedAt: nowIso(),
+    }));
+  }, []);
+
+  const handleAddTextSource = useCallback(() => {
+    const content = draftText.trim();
+    if (!content) {
+      setNotice("Source cannot be empty.");
+      return;
+    }
+
+    const source = createTextSource({
+      caseId: caseRecord.id,
+      content,
+      title: nextSourceTitle(content, sources.length),
+    });
+    setSources((current) => [...current, source]);
+    setSelectedSourceId(source.id);
+    setDraftText("");
+    setNotice("Source added.");
+  }, [caseRecord.id, draftText, sources.length]);
+
+  const handleFilesSelected = useCallback(
+    async (fileList: FileList) => {
+      const files = Array.from(fileList);
+      const loadedSources: Source[] = [];
+      const errors: string[] = [];
+
+      for (const file of files) {
+        try {
+          loadedSources.push(await readFileAsSource(file, caseRecord.id));
+        } catch (error) {
+          errors.push(error instanceof Error ? error.message : String(error));
+        }
+      }
+
+      if (loadedSources.length > 0) {
+        setSources((current) => [...current, ...loadedSources]);
+        setSelectedSourceId(loadedSources[0].id);
+      }
+
+      if (errors.length > 0) {
+        setNotice(errors.join(" "));
+      } else if (loadedSources.length > 0) {
+        setNotice(`${loadedSources.length} file Source${loadedSources.length > 1 ? "s" : ""} added.`);
+      }
+    },
+    [caseRecord.id],
+  );
+
+  const handleRenameSource = useCallback((sourceId: string, title: string) => {
+    setSources((current) =>
+      current.map((source) =>
+        source.id === sourceId ? { ...source, title, updatedAt: nowIso() } : source,
+      ),
+    );
+  }, []);
+
+  const handleDeleteSource = useCallback(
+    (sourceId: string) => {
+      setSources((current) => current.filter((source) => source.id !== sourceId));
+      if (selectedSourceId === sourceId) setSelectedSourceId(undefined);
+    },
+    [selectedSourceId],
+  );
+
+  const handleRun = useCallback(async () => {
+    const validationError = validateRunInputs(selectedCard, sources, settings, apiKey);
+    if (validationError) {
+      setNotice(validationError);
+      return;
+    }
+
+    const pendingRun = createPendingRun({
+      caseRecord,
+      sources,
+      card: selectedCard,
+      settings,
+    });
+    setRuns((current) => [...current, pendingRun]);
+    setSelectedRunId(pendingRun.id);
+    setActiveView("graph");
+    setNotice("");
+
+    const result = await executeMethodCard({
+      run: pendingRun,
+      caseRecord,
+      sources,
+      card: selectedCard,
+      settings,
+      apiKey,
+    });
+
+    setRuns((current) => replaceRun(current, result.run));
+    if (result.artifact) {
+      setArtifacts((current) => [...current, result.artifact as Artifact]);
+      setSelectedNodeId(result.artifact.knowledgeObject.nodes[0]?.id);
+      setNotice("Run completed.");
+    } else {
+      setNotice(result.run.error || "Run failed.");
+    }
+  }, [apiKey, caseRecord, selectedCard, settings, sources]);
+
+  const handleExportMarkdown = useCallback(() => {
+    if (!selectedArtifact) return;
+    try {
+      const content = buildMemoMarkdown(
+        selectedArtifact.knowledgeObject,
+        caseRecord.title,
+        selectedRun,
+      );
+      downloadTextFile(
+        makeExportFileName(caseRecord.title, selectedRun, "md"),
+        content,
+        "text/markdown;charset=utf-8",
+      );
+      setNotice("Markdown exported.");
+    } catch (error) {
+      setNotice(`Markdown export failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, [caseRecord.title, selectedArtifact, selectedRun]);
+
+  const handleExportJson = useCallback(() => {
+    if (!selectedArtifact) return;
+    try {
+      downloadTextFile(
+        makeExportFileName(caseRecord.title, selectedRun, "json"),
+        artifactToJson(selectedArtifact),
+        "application/json;charset=utf-8",
+      );
+      setNotice("JSON exported.");
+    } catch (error) {
+      setNotice(`JSON export failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }, [caseRecord.title, selectedArtifact, selectedRun]);
+
+  const handleCopyJson = useCallback(async () => {
+    if (!selectedArtifact) return;
+    const json = artifactToJson(selectedArtifact);
 
     try {
-      const response = await createChatCompletion({
-        baseUrl,
-        apiKey,
-        model,
-        temperature: 0.2,
-        messages: [
-          ...defaultMessages,
-          {
-            role: "user",
-            content: prompt,
-          },
-        ],
-      });
-
-      setAnswer(getFirstAssistantText(response) || "No assistant message returned.");
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsLoading(false);
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(json);
+      } else {
+        const textarea = document.createElement("textarea");
+        textarea.value = json;
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand("copy");
+        textarea.remove();
+      }
+      setNotice("JSON copied.");
+    } catch (error) {
+      setNotice(`Copy failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [apiKey, baseUrl, canSend, model, prompt]);
+  }, [selectedArtifact]);
 
   return (
-    <main className="min-h-screen bg-[#ece7dc] p-4 text-[#1e211d]">
-      <div className="grid min-h-[calc(100vh-2rem)] grid-cols-[260px_1fr] overflow-hidden border border-[#22261f] bg-[#fffaf0] shadow-[8px_8px_0_#22261f]">
-        <aside className="flex flex-col border-r border-[#22261f] bg-[#20251f] text-[#fffaf0]">
-          <div className="border-b border-[#454b42] p-5">
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#c7d8cc]">
-              Tauri v2
-            </p>
-            <h1 className="mt-3 text-2xl font-black leading-none">FDE Dashboard</h1>
-          </div>
+    <main className="h-screen overflow-hidden bg-[#d8d2c3] p-3 text-[#20251f]">
+      <div className="grid h-full min-h-0 grid-cols-[360px_300px_minmax(0,1fr)] overflow-hidden border border-[#232821] bg-[#fffaf0] shadow-[7px_7px_0_#232821]">
+        <ContextInputPanel
+          caseRecord={caseRecord}
+          sources={sources}
+          selectedSourceId={selectedSourceId}
+          draftText={draftText}
+          onDraftChange={setDraftText}
+          onCaseTitleChange={handleCaseTitleChange}
+          onAddTextSource={handleAddTextSource}
+          onClearDraft={() => setDraftText("")}
+          onFilesSelected={handleFilesSelected}
+          onSelectSource={setSelectedSourceId}
+          onDeleteSource={handleDeleteSource}
+          onRenameSource={handleRenameSource}
+        />
 
-          <section className="space-y-4 p-5">
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#c7d8cc]">
-                Base URL
-              </span>
-              <input
-                className="mt-2 w-full border border-[#5d665a] bg-[#131713] px-3 py-2 text-sm text-[#fffaf0] outline-none focus:border-[#d9a441]"
-                value={baseUrl}
-                onChange={(event) => setBaseUrl(event.currentTarget.value)}
-                spellCheck={false}
-              />
-            </label>
+        <MethodCartridgeRack
+          cards={methodCards}
+          selectedCard={selectedCard}
+          selectedCardId={selectedCardId}
+          settings={settings}
+          apiKey={apiKey}
+          sourcesCount={sources.length}
+          runStatus={selectedRun?.status ?? "idle"}
+          durationMs={selectedRun?.durationMs}
+          validationMessage={
+            selectedRun?.status === "running" ? "A card run is already in progress." : validationMessage
+          }
+          onSelectCard={setSelectedCardId}
+          onSettingsChange={setSettings}
+          onApiKeyChange={setApiKey}
+          onRun={handleRun}
+        />
 
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#c7d8cc]">
-                Model
-              </span>
-              <input
-                className="mt-2 w-full border border-[#5d665a] bg-[#131713] px-3 py-2 text-sm text-[#fffaf0] outline-none focus:border-[#d9a441]"
-                value={model}
-                onChange={(event) => setModel(event.currentTarget.value)}
-                spellCheck={false}
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs font-bold uppercase tracking-[0.12em] text-[#c7d8cc]">
-                API Key
-              </span>
-              <input
-                className="mt-2 w-full border border-[#5d665a] bg-[#131713] px-3 py-2 text-sm text-[#fffaf0] outline-none focus:border-[#d9a441]"
-                value={apiKey}
-                onChange={(event) => setApiKey(event.currentTarget.value)}
-                type="password"
-                spellCheck={false}
-              />
-            </label>
-          </section>
-
-          <div className="mt-auto border-t border-[#454b42] p-5 text-xs font-semibold uppercase tracking-[0.16em] text-[#93aa9b]">
-            React + TypeScript + Vite
-          </div>
-        </aside>
-
-        <section className="grid grid-rows-[64px_minmax(0,1fr)_260px]">
-          <header className="flex items-center justify-between border-b border-[#22261f] bg-[#f5efe2] px-5">
-            <div>
-              <p className="text-xs font-black uppercase tracking-[0.16em] text-[#65705f]">
-                Graph Workspace
-              </p>
-              <h2 className="text-lg font-black">Pipeline Topology</h2>
-            </div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.14em]">
-              <span className="border border-[#22261f] bg-[#d7ede3] px-2 py-1">
-                React Flow
-              </span>
-              <span className="border border-[#22261f] bg-[#f1d28b] px-2 py-1">
-                Tailwind
-              </span>
-            </div>
-          </header>
-
-          <div className="min-h-0 bg-[#f8f4ea]">
-            <ReactFlow
-              nodes={initialNodes}
-              edges={initialEdges}
-              fitView
-              minZoom={0.35}
-              maxZoom={1.6}
-            >
-              <Background color="#b8b1a2" gap={18} />
-              <MiniMap
-                nodeColor="#d7ede3"
-                maskColor="rgba(32, 37, 31, 0.08)"
-                pannable
-                zoomable
-              />
-              <Controls showInteractive={false} />
-            </ReactFlow>
-          </div>
-
-          <section className="grid grid-cols-[minmax(280px,0.8fr)_1fr] border-t border-[#22261f] bg-[#fffaf0]">
-            <div className="border-r border-[#22261f] p-4">
-              <label className="block h-full">
-                <span className="text-xs font-black uppercase tracking-[0.14em] text-[#65705f]">
-                  Prompt
-                </span>
-                <textarea
-                  className="mt-2 h-[178px] w-full resize-none border border-[#22261f] bg-[#fffdf7] p-3 text-sm outline-none focus:shadow-[4px_4px_0_#d9a441]"
-                  value={prompt}
-                  onChange={(event) => setPrompt(event.currentTarget.value)}
-                />
-              </label>
-            </div>
-
-            <div className="flex min-w-0 flex-col p-4">
-              <div className="flex items-center justify-between gap-4">
-                <span className="text-xs font-black uppercase tracking-[0.14em] text-[#65705f]">
-                  Model Probe
-                </span>
-                <button
-                  className="h-10 border border-[#22261f] bg-[#246b5a] px-4 text-sm font-black uppercase tracking-[0.08em] text-white shadow-[4px_4px_0_#22261f] transition disabled:cursor-not-allowed disabled:bg-[#a9afa5] disabled:text-[#4b5148]"
-                  disabled={!canSend || isLoading}
-                  onClick={runModelProbe}
-                  type="button"
-                >
-                  {isLoading ? "Running" : "Run"}
-                </button>
-              </div>
-
-              <pre className="mt-3 min-h-0 flex-1 overflow-auto whitespace-pre-wrap border border-[#22261f] bg-[#20251f] p-3 text-sm leading-6 text-[#fffaf0]">
-                {error || answer || "Ready."}
-              </pre>
-            </div>
-          </section>
-        </section>
+        <ArtifactWorkspace
+          artifact={selectedArtifact}
+          run={selectedRun}
+          activeView={activeView}
+          selectedNodeId={selectedNodeId}
+          onActiveViewChange={setActiveView}
+          onSelectNode={setSelectedNodeId}
+          onExportMarkdown={handleExportMarkdown}
+          onExportJson={handleExportJson}
+          onCopyJson={handleCopyJson}
+        />
       </div>
+
+      {notice ? (
+        <div className="fixed bottom-5 left-1/2 max-w-[680px] -translate-x-1/2 border border-[#232821] bg-[#fffaf0] px-4 py-2 text-sm font-bold shadow-[4px_4px_0_#232821]">
+          {notice}
+        </div>
+      ) : null}
     </main>
   );
 }
