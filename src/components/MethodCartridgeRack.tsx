@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
-import type { MethodCard, ModelSettings, Run, RunStatus } from "../types";
+import type { MethodCard, Run, RunStatus } from "../types";
 
 interface MethodCartridgeRackProps {
   cards: MethodCard[];
   selectedCard: MethodCard;
   selectedCardId: string;
-  settings: ModelSettings;
-  apiKey: string;
   sourcesCount: number;
   runs: Run[];
   selectedRunId?: string;
@@ -14,8 +12,6 @@ interface MethodCartridgeRackProps {
   durationMs?: number;
   validationMessage: string;
   onSelectCard: (cardId: string) => void;
-  onSettingsChange: (settings: ModelSettings) => void;
-  onApiKeyChange: (value: string) => void;
   onSavePromptOverride: (cardId: string, system: string, userTemplate: string) => boolean;
   onSelectRun: (runId: string) => void;
   onRun: () => void;
@@ -54,19 +50,10 @@ function runStatusTone(status: RunStatus) {
   return "text-[#aeb5aa]";
 }
 
-function parseMaxTokens(value: string) {
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? Math.floor(parsed) : undefined;
-}
-
 export function MethodCartridgeRack({
   cards,
   selectedCard,
   selectedCardId,
-  settings,
-  apiKey,
   sourcesCount,
   runs,
   selectedRunId,
@@ -74,8 +61,6 @@ export function MethodCartridgeRack({
   durationMs,
   validationMessage,
   onSelectCard,
-  onSettingsChange,
-  onApiKeyChange,
   onSavePromptOverride,
   onSelectRun,
   onRun,
@@ -136,93 +121,6 @@ export function MethodCartridgeRack({
         <p className="text-[11px] font-black uppercase text-[#b2c8b7]">Method Cartridge Rack</p>
         <h2 className="mt-2 text-2xl font-black leading-none">Pixel Knowledge Lab</h2>
       </div>
-
-      <section className="border-b border-[#41483f] p-4">
-        <p className="text-[11px] font-black uppercase text-[#b2c8b7]">Model Settings</p>
-        <label className="mt-3 block">
-          <span className="text-[11px] font-bold uppercase text-[#b2c8b7]">Base URL</span>
-          <input
-            className="mt-1 w-full border border-[#687064] bg-[#141814] px-2 py-2 text-sm text-[#fffaf0] outline-none focus:border-[#c49a32]"
-            value={settings.baseUrl}
-            onChange={(event) =>
-              onSettingsChange({ ...settings, baseUrl: event.currentTarget.value })
-            }
-            placeholder="https://openrouter.ai/api/v1"
-            spellCheck={false}
-          />
-          <span className="mt-1 block text-[10px] font-bold text-[#aeb5aa]">
-            OpenRouter: https://openrouter.ai/api/v1
-          </span>
-        </label>
-        <label className="mt-3 block">
-          <span className="text-[11px] font-bold uppercase text-[#b2c8b7]">Model</span>
-          <input
-            className="mt-1 w-full border border-[#687064] bg-[#141814] px-2 py-2 text-sm text-[#fffaf0] outline-none focus:border-[#c49a32]"
-            value={settings.model}
-            onChange={(event) =>
-              onSettingsChange({ ...settings, model: event.currentTarget.value })
-            }
-            placeholder="openai/gpt-5.2"
-            spellCheck={false}
-          />
-          <span className="mt-1 block text-[10px] font-bold text-[#aeb5aa]">
-            OpenRouter models usually include a provider prefix, e.g. openai/...
-          </span>
-        </label>
-        <label className="mt-3 block">
-          <span className="text-[11px] font-bold uppercase text-[#b2c8b7]">API Key · Session</span>
-          <input
-            className="mt-1 w-full border border-[#687064] bg-[#141814] px-2 py-2 text-sm text-[#fffaf0] outline-none focus:border-[#c49a32]"
-            value={apiKey}
-            onChange={(event) => onApiKeyChange(event.currentTarget.value)}
-            type="password"
-            spellCheck={false}
-          />
-        </label>
-        <label className="mt-3 block">
-          <span className="text-[11px] font-bold uppercase text-[#b2c8b7]">
-            Temperature · {settings.temperature.toFixed(1)}
-          </span>
-          <input
-            className="mt-1 w-full accent-[#c49a32]"
-            min={0}
-            max={2}
-            step={0.1}
-            type="range"
-            value={settings.temperature}
-            onChange={(event) =>
-              onSettingsChange({
-                ...settings,
-                temperature: Number(event.currentTarget.value),
-              })
-            }
-          />
-        </label>
-        <label className="mt-3 block">
-          <span className="text-[11px] font-bold uppercase text-[#b2c8b7]">Max Tokens · Optional</span>
-          <input
-            className="mt-1 w-full border border-[#687064] bg-[#141814] px-2 py-2 text-sm text-[#fffaf0] outline-none focus:border-[#c49a32]"
-            min={1}
-            step={500}
-            type="number"
-            value={settings.maxTokens ?? ""}
-            onChange={(event) =>
-              onSettingsChange({
-                ...settings,
-                maxTokens: parseMaxTokens(event.currentTarget.value),
-              })
-            }
-            placeholder={String(selectedCard.modelPolicy.recommendedMaxTokens ?? "")}
-          />
-          <span className="mt-1 block text-[10px] font-bold text-[#aeb5aa]">
-            Empty uses card default
-            {selectedCard.modelPolicy.recommendedMaxTokens
-              ? ` (${selectedCard.modelPolicy.recommendedMaxTokens})`
-              : ""}
-            .
-          </span>
-        </label>
-      </section>
 
       <section className="min-h-0 flex-1 overflow-auto p-4">
         <div className="mb-2 flex items-center justify-between">

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArtifactWorkspace, type ArtifactView } from "./components/ArtifactWorkspace";
 import { ContextInputPanel } from "./components/ContextInputPanel";
 import { MethodCartridgeRack } from "./components/MethodCartridgeRack";
+import { SettingsPanel } from "./components/SettingsPanel";
 import {
   applyMethodCardPromptOverrides,
   getDefaultMethodCard,
@@ -179,6 +180,7 @@ function App() {
   const [draftText, setDraftText] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [notice, setNotice] = useState("");
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const interruptedRunIds = useMemo(() => new Set<string>(), []);
 
   const cards = useMemo(
@@ -332,8 +334,12 @@ function App() {
 
       setSources(nextSources);
       if (selectedSourceId === sourceId) {
-        const fallbackIndex = Math.min(Math.max(deletedIndex, 0), nextSources.length - 1);
-        setSelectedSourceId(nextSources[fallbackIndex]?.id);
+        if (nextSources.length === 0) {
+          setSelectedSourceId(undefined);
+        } else {
+          const fallbackIndex = Math.min(Math.max(deletedIndex, 0), nextSources.length - 1);
+          setSelectedSourceId(nextSources[fallbackIndex]?.id);
+        }
       }
       setNotice("Source deleted.");
     },
@@ -520,8 +526,6 @@ function App() {
           cards={cards}
           selectedCard={selectedCard}
           selectedCardId={selectedCardId}
-          settings={settings}
-          apiKey={apiKey}
           sourcesCount={sources.length}
           runs={runs}
           selectedRunId={selectedRun?.id}
@@ -529,8 +533,6 @@ function App() {
           durationMs={displayedRunDurationMs}
           validationMessage={runValidationMessage}
           onSelectCard={setSelectedCardId}
-          onSettingsChange={setSettings}
-          onApiKeyChange={setApiKey}
           onSavePromptOverride={handleSavePromptOverride}
           onSelectRun={handleSelectRun}
           onRun={handleRun}
@@ -549,8 +551,20 @@ function App() {
           onExportMarkdown={handleExportMarkdown}
           onExportJson={handleExportJson}
           onCopyJson={handleCopyJson}
+          onOpenSettings={() => setIsSettingsOpen(true)}
         />
       </div>
+
+      {isSettingsOpen && (
+        <SettingsPanel
+          settings={settings}
+          apiKey={apiKey}
+          selectedCard={selectedCard}
+          onSettingsChange={setSettings}
+          onApiKeyChange={setApiKey}
+          onClose={() => setIsSettingsOpen(false)}
+        />
+      )}
 
       {notice ? (
         <div className="fixed bottom-5 left-1/2 max-w-[680px] -translate-x-1/2 border border-[#232821] bg-[#fffaf0] px-4 py-2 text-sm font-bold shadow-[4px_4px_0_#232821]">

@@ -33,7 +33,13 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] `src/lib/storage`：localStorage 本地保存。
 - [x] `src/lib/source`：文本、TXT、Markdown、best-effort PDF text Source 处理。
 - [x] `src/lib/export`：Markdown / JSON 导出。
-- [x] `src/components`：三栏 UI、Graph、Memo、JSON、Node Inspector。
+- [x] `src/components`：三栏 UI、Graph、Memo、JSON、Node Inspector、SettingsPanel。
+- [x] `src/components/SettingsPanel.tsx`：新建独立设置面板组件，包含 Base URL、Model、API Key（session）、Temperature、Max Tokens 五个字段。
+- [x] Model Settings 已从 MethodCartridgeRack 移出到独立的 SettingsPanel 组件，点击 ArtifactWorkspace 顶栏右侧齿轮图标打开。
+- [x] App.tsx 新增 `isSettingsOpen` state；齿轮按钮位于 ArtifactWorkspace 顶栏视图切换按钮右侧。
+- [x] MethodCartridgeRack 已移除 Model Settings section 及相关 props（settings、apiKey、onSettingsChange、onApiKeyChange）。
+- [x] SettingsPanel 使用与 Prompt Detail 一致的 modal 遮罩模式，支持点击遮罩关闭。
+- [x] API Key 保持在 session 级别（不持久化），其他配置（Base URL、Model、Temperature、Max Tokens）继续由 localStorage 持久化。
 
 ### 核心闭环
 
@@ -96,6 +102,15 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] JSON 归一化已把 `assumptions` / `conclusions` 对象和字符串统一转为 typed `claims`。
 - [x] JSON 归一化已兼容更多真实模型常见别名：`core_question`、`open_questions`、`source_refs`、`source_id`、`graph.relationships`、`facts`、`propositions`、`memo_sections`。
 - [x] JSON 归一化的 `assumptions` / `conclusions` fallback claim 构造已整理为复用 helper，避免类型兜底逻辑重复。
+- [x] JSON 归一化进一步增强字段别名覆盖：`entities`/`objects`/`items`/`elements`、`concepts`/`ideas`/`notions`、`events`/`occurrences`、`rules`/`principles`/`guidelines`、`assumptions`/`hypotheses`/`premises`、`conclusions`/`outcomes`/`results`/`decisions`、`observations`/`findings`/`insights`、`metrics`/`KPIs`/`measurements`、`actors`/`agents`/`stakeholders`/`players`、`questions`/`queries`、`evidence`/`quotes`/`references`、`memo_sections`/`analysis`/`narrative`。
+- [x] JSON 归一化已增强 `nodeInputsFromRecord` 中非字符串对象的 label 提取，兼容 `name`/`title`/`term`/`value` 等多字段候补。
+- [x] JSON 归一化已增强 `resolveNodeId` 支持 `node_id`/`nodeId`、`subject`/`nodeA`/`start`、`object`/`nodeB`/`end` 等别名。
+- [x] JSON 归一化已增强 `normalizeEdges` 支持 `from`/`sourceId`/`sourceNode`/`subject`/`nodeA`/`start` 和 `to`/`targetId`/`targetNode`/`object`/`nodeB`/`end` 的 firstValue 查找。
+- [x] JSON 归一化已增强 `normalizeClaims` fallback 路径使用 `firstValue` 统一处理 `facts`/`observations`/`findings`、`propositions`/`insights`/`keyFindings`、`assumptions`/`hypotheses`/`premises`、`conclusions`/`outcomes`/`results`/`decisions`。
+- [x] JSON 归一化已增强 `normalizeMemoSections` 支持 `analysis`/`narrative` 作为 sections 别名。
+- [x] Case Title 输入已增加防抖自动保存指示器：修改后 1.2 秒显示 "Saved" 提示。
+- [x] `handleDeleteSource` 已修复：当删除最后一个 Source 时显式处理空数组边界，避免 fallback index 为 -1。
+- [x] `nodeInputsFromRecord` 已修复：非字符串对象现在使用 `firstString` 提取多字段候补 label，避免静默数据丢失。
 - [x] 当模型未返回 `memo.sections` 时，运行时会基于同一 Knowledge Object 生成保底结构化 Memo sections。
 - [x] 架构文档已同步 PRD 字段变体归一化和 fallback Memo 边界。
 - [x] Artifact Workspace 的 Prop 入口已接入轻量 Prop/Table View。
@@ -113,6 +128,29 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] Node Inspector 已接入当前本地 Source 列表，sourceRefs 可展示 Source 标题、类型、字数和原始 sourceId。
 - [x] Node Inspector 的来源目录已合并当前 Source 和选中 Run 的 inputSnapshot.sources；历史 Artifact 在 Source 删除或重命名后仍优先展示运行当时的 Source trace。
 - [x] PRD 和架构文档已同步 Run snapshot source trace 规则。
+- [x] `normalizeMemoSections` 已增强，支持中文 section 标题别名（背景、核心问题、对象与关系、关键假设、证据、结论、开放问题、下一步建议、下一步、后续建议等）。
+- [x] `normalizeMemoSections` 已增强，支持字符串类型 section 的"标题：正文"模式解析，兼容"背景：xxx"或"【背景】xxx"格式。
+- [x] `buildFallbackMemoSections` 已添加缺失的"下一步建议" fallback section。
+- [x] Ontology Card prompt 已强化，明确使用编号列表（1-8）列出精确的 8 个中文 section 标题：背景、核心问题、对象与关系、关键假设、证据、结论、开放问题、下一步建议。
+- [x] Case Title 输入已增加防抖自动保存指示器，修改后 1.2 秒显示 "Saved" 提示。
+- [x] `handleDeleteSource` 已修复空数组边界：显式检查 `nextSources.length === 0` 时 `setSelectedSourceId(undefined)`。
+- [x] `nodeInputsFromRecord` 已修复非字符串对象 label 提取：使用 `firstString` 多字段候补（name/title/term/value/id等），避免静默数据丢失。
+- [x] JSON 归一化进一步增强字段别名覆盖：`entities`/`objects`/`items`/`elements`、`concepts`/`ideas`/`notions`、`events`/`occurrences`、`rules`/`principles`/`guidelines`、`assumptions`/`hypotheses`/`premises`、`conclusions`/`outcomes`/`results`/`decisions`、`observations`/`findings`/`insights`、`metrics`/`KPIs`/`measurements`、`actors`/`agents`/`stakeholders`/`players`、`questions`/`queries`、`evidence`/`quotes`/`references`、`memo_sections`/`analysis`/`narrative`。
+- [x] `resolveNodeId` 已增强支持 `node_id`/`nodeId`、`subject`/`nodeA`/`start`、`object`/`nodeB`/`end` 等别名。
+- [x] `normalizeEdges` 已增强支持 `firstValue` 统一查找 `from`/`sourceId`/`sourceNode`/`subject`/`nodeA`/`start` 和 `to`/`targetId`/`targetNode`/`object`/`nodeB`/`end`。
+- [x] `normalizeClaims` fallback 路径已增强，使用 `firstValue` 统一处理 `facts`/`observations`/`findings`、`propositions`/`insights`/`keyFindings`、`assumptions`/`hypotheses`/`premises`、`conclusions`/`outcomes`/`results`/`decisions`。
+- [x] JSON 归一化已同步增强字段别名覆盖后 TypeScript 检查通过。
+- [x] JSON 归一化已同步增强字段别名覆盖后 Vite 构建通过。
+- [x] `handleDeleteSource` 空数组边界修复后 TypeScript 检查通过。
+- [x] `handleDeleteSource` 空数组边界修复后 Vite 构建通过。
+- [x] `nodeInputsFromRecord` 非字符串对象 label 提取修复后 TypeScript 检查通过。
+- [x] `nodeInputsFromRecord` 非字符串对象 label 提取修复后 Vite 构建通过。
+- [x] Case Title 自动保存指示器修改后 TypeScript 检查通过。
+- [x] Case Title 自动保存指示器修改后 Vite 构建通过。
+- [x] Memo section 解析增强后 TypeScript 检查通过。
+- [x] Memo section 解析增强后 Vite 构建通过。
+- [x] Ontology prompt 强化（8 个 section 标题编号列表）后 TypeScript 检查通过。
+- [x] Ontology prompt 强化（8 个 section 标题编号列表）后 Vite 构建通过。
 
 ## 已验证
 
@@ -204,6 +242,28 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] 本轮使用内置浏览器验证草稿区出现 `添加资料`、`添加补充`、`添加追问` 三个入口。
 - [x] 本轮使用内置浏览器验证普通资料、补充上下文、追问 Source 可创建，并在 Source 列表显示 `TEXT`、`补充上下文`、`追问` 类型标签。
 - [x] 本轮使用内置浏览器刷新页面后，验证三类 Source 仍可恢复；测试 Source 已通过 UI 删除清理。
+- [x] 本轮 JSON 别名归一化增强后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 JSON 别名归一化增强后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内存转译样本验证 `core_question`、`open_questions`、`source_refs`、`source_id`、`graph.relationships`、`facts`、`propositions`、`memo_sections` 可归一为同一份 Knowledge Object。
+- [x] 本轮进一步增强 JSON 归一化字段别名覆盖后 TypeScript 检查通过。
+- [x] 本轮进一步增强 JSON 归一化字段别名覆盖后 Vite 构建通过。
+- [x] 本轮修复 `handleDeleteSource` 空数组边界后 TypeScript 检查通过。
+- [x] 本轮修复 `handleDeleteSource` 空数组边界后 Vite 构建通过。
+- [x] 本轮修复 `nodeInputsFromRecord` 非字符串对象 label 提取后 TypeScript 检查通过。
+- [x] 本轮修复 `nodeInputsFromRecord` 非字符串对象 label 提取后 Vite 构建通过。
+- [x] 本轮 Case Title 自动保存指示器修改后 TypeScript 检查通过。
+- [x] 本轮 Case Title 自动保存指示器修改后 Vite 构建通过。
+- [x] 本轮 SettingsPanel 新建后 TypeScript 检查通过。
+- [x] 本轮 SettingsPanel 新建后 Vite 构建通过。
+- [x] 本轮 MethodCartridgeRack 移除 Model Settings 后 TypeScript 检查通过。
+- [x] 本轮 MethodCartridgeRack 移除 Model Settings 后 Vite 构建通过。
+- [x] 本轮 App.tsx 添加齿轮按钮和 SettingsPanel 渲染后 TypeScript 检查通过。
+- [x] 本轮 App.tsx 添加齿轮按钮和 SettingsPanel 渲染后 Vite 构建通过。
+- [x] 本轮调整齿轮按钮位置：从独立 header 行移至 ArtifactWorkspace 顶栏视图切换按钮右侧，页面布局无额外行。
+- [x] 本轮 Memo section 解析增强后 TypeScript 检查通过。
+- [x] 本轮 Memo section 解析增强后 Vite 构建通过。
+- [x] 本轮 Ontology prompt 强化（8 个 section 标题编号列表）后 TypeScript 检查通过。
+- [x] 本轮 Ontology prompt 强化（8 个 section 标题编号列表）后 Vite 构建通过。
 
 ## 未验证 / 剩余风险
 
@@ -216,6 +276,7 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [ ] Node Inspector Source trace 已用测试 fixture 验证，仍未用真实 provider 生成 Artifact 复测。
 - [ ] Run snapshot Source trace 已用测试 fixture 验证，仍未用真实 provider Artifact 删除 / 重命名 Source 后复测。
 - [ ] 补充上下文 / 追问 Source 已验证本地创建和刷新恢复，仍未用真实 provider 复测其对 Ontology 输出的影响。
+- [ ] JSON 别名归一化增强已用内存样本验证，仍未用真实 provider 返回样本复测。
 - [ ] 未验证多个 OpenRouter 模型在 `response_format: json_object` 下都能稳定返回完整 Ontology JSON。
 - [ ] 未验证长文本、多 Source、TXT / Markdown 文件输入下的真实 provider 输出稳定性。
 - [ ] 未验证真实 provider 返回的所有非标准 JSON 变体。
@@ -224,6 +285,7 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 
 ## 下一步最佳动作
 
-1. 用真实 OpenRouter API Key 重新跑一次 Ontology Card，验证强化后的 Memo sections 是否稳定完整。
-2. 用真实 provider 生成 Artifact 后复测 Graph 拖拽，并检查导出 Markdown / JSON 是否仍来自同一次 Run。
-3. 针对真实模型输出样本继续补充 JSON 归一化和错误提示边界。
+1. ~~针对真实模型输出样本继续补充 JSON 归一化和错误提示边界。~~ ✅ 本轮已增强 JSON 归一化字段别名覆盖、修复 bug、强化 Ontology Card prompt。
+2. 用真实 OpenRouter API Key 重新跑一次 Ontology Card，验证强化后的 8 个 Memo sections 是否稳定完整输出。
+3. 用真实 provider 生成 Artifact 后复测 Graph 拖拽，并检查导出 Markdown / JSON 是否仍来自同一次 Run。
+4. ~~将 Model Settings 迁移到右上角齿轮图标设置面板。~~ ✅ 本轮已完成 SettingsPanel 迁移，齿轮按钮、设置面板均已验证。

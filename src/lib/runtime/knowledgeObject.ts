@@ -116,7 +116,12 @@ function normalizeSourceRefs(value: unknown, sourceIds: string[]) {
   return refs.length > 0 ? refs : undefined;
 }
 
-function normalizeNode(item: unknown, index: number, sourceIds: string[], fallbackType = "concept") {
+function normalizeNode(
+  item: unknown,
+  index: number,
+  sourceIds: string[],
+  fallbackType = "concept",
+): KnowledgeNode | null {
   if (typeof item === "string") {
     const label = item.trim();
     if (!label) return null;
@@ -197,7 +202,18 @@ function resolveNodeId(value: unknown, lookup: Map<string, string>) {
   }
 
   const record = asRecord(value);
-  const id = firstString(record, ["id", "nodeId", "label", "name", "title", "entity", "concept"]);
+  const id = firstString(record, [
+    "id",
+    "nodeId",
+    "node_id",
+    "label",
+    "name",
+    "title",
+    "term",
+    "entity",
+    "concept",
+    "subject",
+  ]);
   if (!id) return "";
   return lookup.get(id) || lookup.get(id.toLowerCase()) || id;
 }
@@ -209,11 +225,11 @@ function normalizeEdges(rawEdges: unknown[], sourceIds: string[], nodes: Knowled
     .map((item, index): KnowledgeEdge | null => {
       const record = asRecord(item);
       const source = resolveNodeId(
-        record.source || record.from || record.sourceId || record.sourceNode || record.subject,
+        firstValue(record, ["source", "from", "sourceId", "sourceNode", "subject", "nodeA", "start"]),
         nodeLookup,
       );
       const target = resolveNodeId(
-        record.target || record.to || record.targetId || record.targetNode || record.object,
+        firstValue(record, ["target", "to", "targetId", "targetNode", "object", "nodeB", "end"]),
         nodeLookup,
       );
       if (!source || !target) return null;
@@ -249,20 +265,42 @@ function normalizeEdges(rawEdges: unknown[], sourceIds: string[], nodes: Knowled
 
 function nodeInputsFromRecord(record: Record<string, unknown>) {
   const inputGroups: Array<{ items: unknown[]; type: string }> = [
-    { items: asArray(firstValue(record, ["entities", "objects"])), type: "entity" },
-    { items: asArray(record.concepts), type: "concept" },
-    { items: asArray(record.events), type: "event" },
-    { items: asArray(record.rules), type: "rule" },
-    { items: asArray(record.assumptions), type: "assumption" },
-    { items: asArray(record.conclusions), type: "conclusion" },
-    { items: asArray(firstValue(record, ["questions", "openQuestions", "open_questions"])), type: "question" },
-    { items: asArray(firstValue(record, ["evidence", "evidences", "supportingEvidence", "supporting_evidence"])), type: "evidence" },
+    { items: asArray(firstValue(record, ["entities", "objects", "items", "elements"])), type: "entity" },
+    { items: asArray(firstValue(record, ["concepts", "ideas", "notions"])), type: "concept" },
+    { items: asArray(firstValue(record, ["events", "occurrences", "happenings"])), type: "event" },
+    { items: asArray(firstValue(record, ["rules", "principles", "guidelines"])), type: "rule" },
+    { items: asArray(firstValue(record, ["assumptions", "hypotheses", "premises"])), type: "assumption" },
+    { items: asArray(firstValue(record, ["conclusions", "outcomes", "results"])), type: "conclusion" },
+    { items: asArray(firstValue(record, ["questions", "openQuestions", "open_questions", "queries"])), type: "question" },
+    { items: asArray(firstValue(record, ["evidence", "evidences", "supportingEvidence", "supporting_evidence", "quotes", "references"])), type: "evidence" },
+    { items: asArray(firstValue(record, ["observations", "findings", "insights"])), type: "entity" },
+    { items: asArray(firstValue(record, ["metrics", "KPIs", "measurements"])), type: "entity" },
+    { items: asArray(firstValue(record, ["actors", "agents", "stakeholders", "players"])), type: "entity" },
   ];
 
   return inputGroups.flatMap(({ items, type }) =>
     items.map((item) => {
       if (typeof item === "string") return { label: item, type };
-      return { ...asRecord(item), type: asString(asRecord(item).type, type) || type };
+      const record = asRecord(item);
+      const label = firstString(record, [
+        "label",
+        "name",
+        "title",
+        "term",
+        "entity",
+        "concept",
+        "question",
+        "text",
+        "quote",
+        "note",
+        "value",
+        "id",
+      ]);
+      return {
+        ...record,
+        label: label || undefined,
+        type: asString(record.type, type) || type,
+      };
     }),
   );
 }
@@ -354,21 +392,58 @@ function normalizeEvidence(rawEvidence: unknown[], sourceIds: string[]) {
     .filter((item): item is EvidenceItem => Boolean(item));
 }
 
+function tryParseStringSection(value: string, index: number): MemoSection | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+
+  // Try to detect "Title：Body" or "Title: Body" pattern
+  const colonMatch = trimmed.match(/^(【([^】]+)】|([^：:\n]+)[：:]\s*)([\s\S]*)$/);
+  if (colonMatch) {
+    const possibleTitle = (colonMatch[2] || colonMatch[3] || "").trim();
+    const knownTitles = [
+      "背景", "核心问题", "对象与关系", "关键假设", "证据", "结论", "开放问题",
+      "下一步建议", "下一步", "后续建议", "建议", "Background", "Core Question",
+      "Objects and Relations", "Key Assumptions", "Evidence", "Conclusions",
+      "Open Questions", "Next Steps",
+    ];
+    const matched = knownTitles.find((t) => possibleTitle.toLowerCase().includes(t.toLowerCase()));
+    return {
+      id: createId(`section_${index + 1}`),
+      title: matched || `Section ${index + 1}`,
+      body: colonMatch[4].trim(),
+    };
+  }
+
+  return null;
+}
+
 function normalizeMemoSections(rawSections: unknown[]) {
   return rawSections
     .map((item, index): MemoSection | null => {
       if (typeof item === "string") {
-        const body = item.trim();
-        if (!body) return null;
-        return {
-          id: createId(`section_${index + 1}`),
-          title: `Section ${index + 1}`,
-          body,
-        };
+        return tryParseStringSection(item, index);
       }
 
       const record = asRecord(item);
-      const title = asString(firstValue(record, ["title", "heading", "name"]), `Section ${index + 1}`);
+      const title = asString(
+        firstValue(record, [
+          "title",
+          "heading",
+          "name",
+          "背景",
+          "核心问题",
+          "对象与关系",
+          "关键假设",
+          "证据",
+          "结论",
+          "开放问题",
+          "下一步建议",
+          "下一步",
+          "后续建议",
+          "建议",
+        ]),
+        `Section ${index + 1}`,
+      );
       const body = asString(firstValue(record, ["body", "content", "text", "summary"]));
       const bullets = asStringList(record.bullets || record.points);
       if (!title && !body && bullets.length === 0) return null;
@@ -460,6 +535,22 @@ function buildFallbackMemoSections(args: {
     });
   }
 
+  const nextStepNodes = args.nodes.filter((n) => n.type === "question" || n.type === "assumption");
+  if (nextStepNodes.length > 0 || args.openQuestions.length > 0) {
+    sections.push({
+      id: "section-next-steps",
+      title: "下一步建议",
+      body: "基于本次分析的建议后续动作。",
+      bullets: [
+        ...(nextStepNodes.length > 0
+          ? nextStepNodes.slice(0, 5).map((n) => `深入验证：${n.label}`)
+          : []),
+        "建议结合更多证据来源对关键假设进行校验。",
+        "可在后续运行中添加补充上下文以进一步澄清开放问题。",
+      ],
+    });
+  }
+
   return sections;
 }
 
@@ -516,12 +607,18 @@ export function normalizeKnowledgeObject(
     explicitClaims.length > 0
       ? explicitClaims
       : [
-          ...asArray(record.facts).map((item) => claimInputWithFallbackType(item, "fact")),
-          ...asArray(record.propositions).map((item) =>
+          ...asArray(firstValue(record, ["facts", "observations", "findings"])).map((item) =>
+            claimInputWithFallbackType(item, "fact"),
+          ),
+          ...asArray(firstValue(record, ["propositions", "insights", "keyFindings"])).map((item) =>
             claimInputWithFallbackType(item, "inference"),
           ),
-          ...asArray(record.assumptions).map((item) => claimInputWithFallbackType(item, "assumption")),
-          ...asArray(record.conclusions).map((item) => claimInputWithFallbackType(item, "conclusion")),
+          ...asArray(firstValue(record, ["assumptions", "hypotheses", "premises"])).map((item) =>
+            claimInputWithFallbackType(item, "assumption"),
+          ),
+          ...asArray(firstValue(record, ["conclusions", "outcomes", "results", "decisions"])).map(
+            (item) => claimInputWithFallbackType(item, "conclusion"),
+          ),
         ];
 
   const topLevelNodes = asArray(record.nodes);
@@ -541,7 +638,7 @@ export function normalizeKnowledgeObject(
   );
   const openQuestions = asStringList(firstValue(record, ["openQuestions", "open_questions", "questions"]));
   const memoSections = normalizeMemoSections(
-    asArray(firstValue(memo, ["sections", "memoSections", "memo_sections"])),
+    asArray(firstValue(memo, ["sections", "memoSections", "memo_sections", "analysis", "narrative"])),
   );
   const sections =
     memoSections.length > 0

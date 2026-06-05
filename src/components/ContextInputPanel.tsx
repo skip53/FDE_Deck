@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CaseRecord, Source, SourceType } from "../types";
 
 type DraftSourceType = Extract<SourceType, "text" | "context" | "question">;
@@ -49,15 +49,35 @@ export function ContextInputPanel({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectedSource = sources.find((source) => source.id === selectedSourceId);
   const canAdd = draftText.trim().length > 0;
+  const [titleSaved, setTitleSaved] = useState(false);
+  const titleSaveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  function handleTitleChange(value: string) {
+    onCaseTitleChange(value);
+    setTitleSaved(false);
+    if (titleSaveTimerRef.current) clearTimeout(titleSaveTimerRef.current);
+    titleSaveTimerRef.current = setTimeout(() => setTitleSaved(true), 1200);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (titleSaveTimerRef.current) clearTimeout(titleSaveTimerRef.current);
+    };
+  }, []);
 
   return (
     <aside className="flex min-h-0 flex-col border-r border-[#232821] bg-[#f5efe2]">
       <div className="border-b border-[#232821] p-4">
-        <p className="text-[11px] font-black uppercase text-[#6f5f35]">Case</p>
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-black uppercase text-[#6f5f35]">Case</p>
+          {titleSaved && (
+            <span className="animate-pulse text-[10px] font-black uppercase text-[#244f46]">Saved</span>
+          )}
+        </div>
         <input
           className="mt-2 w-full border border-[#232821] bg-[#fffaf0] px-3 py-2 text-lg font-black outline-none focus:shadow-[3px_3px_0_#c49a32]"
           value={caseRecord.title}
-          onChange={(event) => onCaseTitleChange(event.currentTarget.value)}
+          onChange={(event) => handleTitleChange(event.currentTarget.value)}
           spellCheck={false}
         />
       </div>
