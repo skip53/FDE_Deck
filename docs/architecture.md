@@ -107,7 +107,7 @@ Memo View 使用 memo。
 
 Prop/Table View 第一版轻量读取 claims / evidence / openQuestions，用于展示命题、证据和开放问题，不引入额外模型调用或独立 Artifact。
 
-运行时归一化需要兼容模型按 PRD 返回的字段变体：`entities` / `concepts` 可归一为 `nodes`，`relationships` / `relations` 可归一为 `edges`，`assumptions` / `conclusions` 可归一为 typed `claims`。如果模型未返回 `memo.sections`，可基于同一个 Knowledge Object 的 summary、coreQuestion、nodes、claims、evidence 和 openQuestions 生成保底结构化 Memo。
+运行时归一化需要兼容模型按 PRD 返回的字段变体：`entities` / `concepts` 可归一为 `nodes`，`relationships` / `relations` / `graph.relationships` / `graph.relations` 可归一为 `edges`，`facts` / `propositions` / `assumptions` / `conclusions` 可归一为 typed `claims`。归一化也应兼容常见 snake_case 输出，例如 `core_question`、`open_questions`、`source_refs`、`source_id`、`related_node_ids` 和 `memo_sections`。如果模型未返回 `memo.sections`，可基于同一个 Knowledge Object 的 summary、coreQuestion、nodes、claims、evidence 和 openQuestions 生成保底结构化 Memo。
 
 ## 模型调用架构
 

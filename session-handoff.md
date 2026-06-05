@@ -94,6 +94,7 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] PRD 和架构文档已同步 Run History 基础查看 / 切换能力。
 - [x] JSON 归一化已兼容 PRD 字段变体：`entities` / `concepts` -> `nodes`，`relationships` / `relations` -> `edges`。
 - [x] JSON 归一化已把 `assumptions` / `conclusions` 对象和字符串统一转为 typed `claims`。
+- [x] JSON 归一化已兼容更多真实模型常见别名：`core_question`、`open_questions`、`source_refs`、`source_id`、`graph.relationships`、`facts`、`propositions`、`memo_sections`。
 - [x] JSON 归一化的 `assumptions` / `conclusions` fallback claim 构造已整理为复用 helper，避免类型兜底逻辑重复。
 - [x] 当模型未返回 `memo.sections` 时，运行时会基于同一 Knowledge Object 生成保底结构化 Memo sections。
 - [x] 架构文档已同步 PRD 字段变体归一化和 fallback Memo 边界。

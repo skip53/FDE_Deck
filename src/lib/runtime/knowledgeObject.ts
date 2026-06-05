@@ -28,6 +28,11 @@ function asArray(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+function asList(value: unknown): unknown[] {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
+}
+
 function asString(value: unknown, fallback = "") {
   if (typeof value === "string") return value.trim();
   if (typeof value === "number" || typeof value === "boolean") return String(value);
@@ -53,9 +58,17 @@ function normalizeNodePosition(record: Record<string, unknown>) {
 }
 
 function asStringList(value: unknown) {
-  return asArray(value)
+  return asList(value)
     .map((item) => asString(item))
     .filter(Boolean);
+}
+
+function firstValue(record: Record<string, unknown>, keys: string[]) {
+  for (const key of keys) {
+    const value = record[key];
+    if (value !== undefined && value !== null) return value;
+  }
+  return undefined;
 }
 
 function firstString(record: Record<string, unknown>, keys: string[], fallback = "") {
@@ -81,19 +94,19 @@ function stableId(prefix: string, label: string, index: number) {
 }
 
 function normalizeSourceRefs(value: unknown, sourceIds: string[]) {
-  const refs = asArray(value)
+  const refs = asList(value)
     .map((item): EvidenceRef | null => {
       if (typeof item === "string") {
         return sourceIds.includes(item) ? { sourceId: item } : null;
       }
 
       const record = asRecord(item);
-      const sourceId = asString(record.sourceId || record.source || record.id);
+      const sourceId = asString(firstValue(record, ["sourceId", "source_id", "source", "id"]));
       if (!sourceId) return null;
 
       return {
         sourceId,
-        locator: asString(record.locator) || undefined,
+        locator: asString(firstValue(record, ["locator", "location", "page", "section"])) || undefined,
         quote: asString(record.quote) || undefined,
         note: asString(record.note) || undefined,
       };
@@ -125,10 +138,11 @@ function normalizeNode(item: unknown, index: number, sourceIds: string[], fallba
     "concept",
     "question",
     "text",
-    "quote",
-    "note",
-    "id",
-  ]);
+      "quote",
+      "note",
+      "value",
+      "id",
+    ]);
   if (!label) return null;
 
   const type = asString(record.type || record.kind, fallbackType) || fallbackType;
@@ -141,7 +155,16 @@ function normalizeNode(item: unknown, index: number, sourceIds: string[], fallba
       firstString(record, ["description", "summary", "definition", "note", "body", "text", "quote"]) ||
       undefined,
     sourceRefs: normalizeSourceRefs(
-      record.sourceRefs || record.sources || record.sourceIds || record.evidence,
+      firstValue(record, [
+        "sourceRefs",
+        "source_refs",
+        "sources",
+        "sourceId",
+        "source_id",
+        "sourceIds",
+        "source_ids",
+        "evidence",
+      ]),
       sourceIds,
     ),
     confidence: asOptionalNumber(record.confidence),
@@ -206,7 +229,16 @@ function normalizeEdges(rawEdges: unknown[], sourceIds: string[], nodes: Knowled
         label: label || undefined,
         description: asString(record.description || record.note) || undefined,
         sourceRefs: normalizeSourceRefs(
-          record.sourceRefs || record.sources || record.sourceIds || record.evidence,
+          firstValue(record, [
+            "sourceRefs",
+            "source_refs",
+            "sources",
+            "sourceId",
+            "source_id",
+            "sourceIds",
+            "source_ids",
+            "evidence",
+          ]),
           sourceIds,
         ),
         confidence: asOptionalNumber(record.confidence),
@@ -217,14 +249,14 @@ function normalizeEdges(rawEdges: unknown[], sourceIds: string[], nodes: Knowled
 
 function nodeInputsFromRecord(record: Record<string, unknown>) {
   const inputGroups: Array<{ items: unknown[]; type: string }> = [
-    { items: asArray(record.entities || record.objects), type: "entity" },
+    { items: asArray(firstValue(record, ["entities", "objects"])), type: "entity" },
     { items: asArray(record.concepts), type: "concept" },
     { items: asArray(record.events), type: "event" },
     { items: asArray(record.rules), type: "rule" },
     { items: asArray(record.assumptions), type: "assumption" },
     { items: asArray(record.conclusions), type: "conclusion" },
-    { items: asArray(record.questions || record.openQuestions), type: "question" },
-    { items: asArray(record.evidence), type: "evidence" },
+    { items: asArray(firstValue(record, ["questions", "openQuestions", "open_questions"])), type: "question" },
+    { items: asArray(firstValue(record, ["evidence", "evidences", "supportingEvidence", "supporting_evidence"])), type: "evidence" },
   ];
 
   return inputGroups.flatMap(({ items, type }) =>
@@ -241,6 +273,8 @@ function relationshipInputsFromRecord(record: Record<string, unknown>, graph: Re
     ...asArray(record.relations),
     ...asArray(record.edges),
     ...asArray(graph.edges),
+    ...asArray(graph.relationships),
+    ...asArray(graph.relations),
   ];
 }
 
@@ -256,14 +290,27 @@ function normalizeClaims(rawClaims: unknown[], sourceIds: string[]) {
       }
 
       const record = asRecord(item);
-      const text = asString(record.text || record.claim || record.body || record.conclusion);
+      const text = asString(
+        firstValue(record, ["text", "claim", "body", "conclusion", "proposition", "fact"]),
+      );
       if (!text) return null;
 
       return {
         id: asString(record.id) || createId(`claim_${index + 1}`),
-        type: asString(record.type, "inference") || "inference",
+        type: asString(firstValue(record, ["type", "kind"]), "inference") || "inference",
         text,
-        sourceRefs: normalizeSourceRefs(record.sourceRefs || record.sources, sourceIds),
+        sourceRefs: normalizeSourceRefs(
+          firstValue(record, [
+            "sourceRefs",
+            "source_refs",
+            "sources",
+            "sourceId",
+            "source_id",
+            "sourceIds",
+            "source_ids",
+          ]),
+          sourceIds,
+        ),
         confidence: asOptionalNumber(record.confidence),
       };
     })
@@ -293,7 +340,7 @@ function normalizeEvidence(rawEvidence: unknown[], sourceIds: string[]) {
       const record = asRecord(item);
       const quote = asString(record.quote);
       const note = asString(record.note || record.text || record.description);
-      const sourceId = asString(record.sourceId || record.source);
+      const sourceId = asString(firstValue(record, ["sourceId", "source_id", "source"]));
       if (!quote && !note) return null;
 
       return {
@@ -301,7 +348,7 @@ function normalizeEvidence(rawEvidence: unknown[], sourceIds: string[]) {
         sourceId: sourceId || (sourceIds.length === 1 ? sourceIds[0] : undefined),
         quote: quote || undefined,
         note: note || undefined,
-        supports: asStringList(record.supports),
+        supports: asStringList(firstValue(record, ["supports", "supporting", "supportsIds", "support_ids"])),
       };
     })
     .filter((item): item is EvidenceItem => Boolean(item));
@@ -321,8 +368,8 @@ function normalizeMemoSections(rawSections: unknown[]) {
       }
 
       const record = asRecord(item);
-      const title = asString(record.title || record.heading, `Section ${index + 1}`);
-      const body = asString(record.body || record.content || record.text);
+      const title = asString(firstValue(record, ["title", "heading", "name"]), `Section ${index + 1}`);
+      const body = asString(firstValue(record, ["body", "content", "text", "summary"]));
       const bullets = asStringList(record.bullets || record.points);
       if (!title && !body && bullets.length === 0) return null;
 
@@ -331,7 +378,9 @@ function normalizeMemoSections(rawSections: unknown[]) {
         title: title || `Section ${index + 1}`,
         body,
         bullets: bullets.length > 0 ? bullets : undefined,
-        relatedNodeIds: asStringList(record.relatedNodeIds || record.nodes),
+        relatedNodeIds: asStringList(
+          firstValue(record, ["relatedNodeIds", "related_node_ids", "nodeIds", "node_ids", "nodes"]),
+        ),
       };
     })
     .filter((item): item is MemoSection => Boolean(item));
@@ -461,28 +510,39 @@ export function normalizeKnowledgeObject(
   const memo = asRecord(record.memo);
 
   const summary = asString(record.summary);
-  const coreQuestion = asString(record.coreQuestion || record.question);
+  const coreQuestion = asString(firstValue(record, ["coreQuestion", "core_question", "question"]));
   const explicitClaims = asArray(record.claims);
   const rawClaims =
     explicitClaims.length > 0
       ? explicitClaims
       : [
+          ...asArray(record.facts).map((item) => claimInputWithFallbackType(item, "fact")),
+          ...asArray(record.propositions).map((item) =>
+            claimInputWithFallbackType(item, "inference"),
+          ),
           ...asArray(record.assumptions).map((item) => claimInputWithFallbackType(item, "assumption")),
           ...asArray(record.conclusions).map((item) => claimInputWithFallbackType(item, "conclusion")),
         ];
 
+  const topLevelNodes = asArray(record.nodes);
+  const graphNodes = asArray(graph.nodes);
   const rawNodeInputs =
-    asArray(record.nodes).length > 0
-      ? asArray(record.nodes)
-      : asArray(graph.nodes).length > 0
-        ? asArray(graph.nodes)
+    topLevelNodes.length > 0
+      ? topLevelNodes
+      : graphNodes.length > 0
+        ? graphNodes
         : nodeInputsFromRecord(record);
   const nodes = normalizeNodes(rawNodeInputs, context.sourceIds);
   const edges = normalizeEdges(relationshipInputsFromRecord(record, graph), context.sourceIds, nodes);
   const claims = normalizeClaims(rawClaims, context.sourceIds);
-  const evidence = normalizeEvidence(asArray(record.evidence), context.sourceIds);
-  const openQuestions = asStringList(record.openQuestions || record.questions);
-  const memoSections = normalizeMemoSections(asArray(memo.sections));
+  const evidence = normalizeEvidence(
+    asArray(firstValue(record, ["evidence", "evidences", "supportingEvidence", "supporting_evidence"])),
+    context.sourceIds,
+  );
+  const openQuestions = asStringList(firstValue(record, ["openQuestions", "open_questions", "questions"]));
+  const memoSections = normalizeMemoSections(
+    asArray(firstValue(memo, ["sections", "memoSections", "memo_sections"])),
+  );
   const sections =
     memoSections.length > 0
       ? memoSections
