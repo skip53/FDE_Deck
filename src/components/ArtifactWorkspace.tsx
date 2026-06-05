@@ -70,18 +70,18 @@ export function ArtifactWorkspace({
 
   return (
     <section className="flex min-h-0 flex-col bg-[#f8f4ea]">
-      <header className="flex h-[66px] shrink-0 items-center justify-between border-b border-[#232821] bg-[#fffaf0] px-4">
-        <div>
+      <header className="grid h-[66px] shrink-0 grid-cols-[minmax(150px,1fr)_auto] items-center gap-3 border-b border-[#232821] bg-[#fffaf0] px-4">
+        <div className="min-w-0">
           <p className="text-[11px] font-black uppercase text-[#6f5f35]">Artifact Workspace</p>
-          <h2 className="text-lg font-black">
+          <h2 className="truncate text-base font-black">
             {run ? `${run.cardId} · ${run.status}` : "Awaiting Run"}
           </h2>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center justify-end gap-2">
           {views.map((view) => (
             <button
               key={view.id}
-              className={`border px-3 py-2 text-[11px] font-black uppercase ${
+              className={`h-9 w-[58px] border text-[10px] font-black uppercase ${
                 activeView === view.id
                   ? "border-[#232821] bg-[#20251f] text-[#fffaf0]"
                   : "border-[#b8b0a0] bg-[#f5efe2] text-[#20251f]"
@@ -93,20 +93,22 @@ export function ArtifactWorkspace({
             </button>
           ))}
           <button
-            className="border border-[#232821] bg-[#f5efe2] px-3 py-2 text-[11px] font-black uppercase disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-9 w-[44px] border border-[#232821] bg-[#f5efe2] text-[10px] font-black uppercase disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!artifact}
             onClick={onExportMarkdown}
+            title="Export Markdown"
             type="button"
           >
-            Export MD
+            MD
           </button>
           <button
-            className="border border-[#232821] bg-[#f5efe2] px-3 py-2 text-[11px] font-black uppercase disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-9 w-[52px] border border-[#232821] bg-[#f5efe2] text-[10px] font-black uppercase disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!artifact}
             onClick={onExportJson}
+            title="Export JSON"
             type="button"
           >
-            Export JSON
+            JSON
           </button>
         </div>
       </header>

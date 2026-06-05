@@ -60,6 +60,28 @@ struct ChatCompletionResponse {
     usage: Option<Value>,
 }
 
+fn build_chat_completions_endpoint(base_url: &str) -> String {
+    let base_url = base_url.trim().trim_end_matches('/');
+
+    if base_url.ends_with("/chat/completions") {
+        return base_url.to_string();
+    }
+
+    if base_url.ends_with("/v1") {
+        return format!("{base_url}/chat/completions");
+    }
+
+    if base_url.ends_with("/api") {
+        return format!("{base_url}/v1/chat/completions");
+    }
+
+    if base_url == "https://openrouter.ai" || base_url == "http://openrouter.ai" {
+        return format!("{base_url}/api/v1/chat/completions");
+    }
+
+    format!("{base_url}/v1/chat/completions")
+}
+
 #[tauri::command]
 async fn chat_completion(request: ChatCompletionRequest) -> Result<ChatCompletionResponse, String> {
     let base_url = request.base_url.trim().trim_end_matches('/');
@@ -81,11 +103,7 @@ async fn chat_completion(request: ChatCompletionRequest) -> Result<ChatCompletio
         return Err("At least one message is required.".to_string());
     }
 
-    let endpoint = if base_url.ends_with("/v1") {
-        format!("{base_url}/chat/completions")
-    } else {
-        format!("{base_url}/v1/chat/completions")
-    };
+    let endpoint = build_chat_completions_endpoint(base_url);
 
     let upstream_request = UpstreamChatRequest {
         model: request.model.trim(),
@@ -95,7 +113,7 @@ async fn chat_completion(request: ChatCompletionRequest) -> Result<ChatCompletio
     };
 
     let response = reqwest::Client::new()
-        .post(endpoint)
+        .post(&endpoint)
         .bearer_auth(api_key)
         .json(&upstream_request)
         .send()
@@ -109,7 +127,9 @@ async fn chat_completion(request: ChatCompletionRequest) -> Result<ChatCompletio
         .map_err(|err| format!("Failed to read model response: {err}"))?;
 
     if !status.is_success() {
-        return Err(format!("Model provider returned {status}: {body}"));
+        return Err(format!(
+            "Model provider returned {status} while calling {endpoint}: {body}"
+        ));
     }
 
     let upstream = serde_json::from_str::<UpstreamChatCompletionResponse>(&body)

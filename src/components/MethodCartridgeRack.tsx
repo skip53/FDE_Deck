@@ -57,8 +57,12 @@ export function MethodCartridgeRack({
             onChange={(event) =>
               onSettingsChange({ ...settings, baseUrl: event.currentTarget.value })
             }
+            placeholder="https://openrouter.ai/api/v1"
             spellCheck={false}
           />
+          <span className="mt-1 block text-[10px] font-bold text-[#aeb5aa]">
+            OpenRouter: https://openrouter.ai/api/v1
+          </span>
         </label>
         <label className="mt-3 block">
           <span className="text-[11px] font-bold uppercase text-[#b2c8b7]">Model</span>
