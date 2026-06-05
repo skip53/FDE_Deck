@@ -85,11 +85,12 @@ Playground 是一个方法论运行台。
 
 - 输入大段文本。
 - 粘贴会议记录、网页摘录、客户描述、产品想法。
+- 同一段草稿可以保存为普通资料、补充上下文或追问 Source。
 - 添加 TXT / Markdown 文件。
 - PDF 先支持基础文本提取。
 - 显示 Source 列表。
 - 删除 Source。
-- 补充上下文或追问。
+- 补充上下文或追问会作为 Source 参与下一次 Method Card 运行，不在第一版引入聊天式多轮流程。
 
 第一版不要求语音转文字和图片理解。
 
@@ -100,9 +101,19 @@ Playground 是一个方法论运行台。
 - 展示内置方法论卡片。
 - Ontology Card 默认可运行。
 - Tractatus、FDE、Product Analysis、AI Coding Spec 可先展示为 Coming Soon。
-- 点击卡片查看用途、输入要求、输出形式。
+- 单击卡片后选中该卡片，并通过背景色、边框或阴影变化明确展示选中状态。
+- 单击卡片后查看用途、输入要求、输出形式。
+- 双击卡片后打开该 Method Card 的 Prompt Detail 面板。
+- Prompt Detail 面板需要展示该卡片背后的一整套提示词和 contract，包括 system prompt、user prompt template、输出 schema、输入要求、处理步骤和模型策略。
+- Prompt Detail 面板需要提供 `编辑修改` 入口。
+- 用户点击 `编辑修改` 后，可以编辑当前卡片的内置提示词内容。
+- 用户编辑后点击 `保存`，保存后的提示词成为该卡片后续运行使用的当前版本。
+- 保存后用户可以重新选中该卡片并点击 Run，用更新后的提示词重新执行。
+- 第一版优先支持 Ontology Card 的提示词编辑。
+- Prompt Detail 面板只展示卡片定义和 prompt 模板，不展示 API Key 等敏感运行配置。
 - 点击 Run 执行当前卡片。
 - 显示运行中、成功、失败状态。
+- 显示基础 Run History，用户可以切换已保存 Run 并查看对应 Artifact。
 
 第一版只允许一次运行一张卡片。
 
@@ -128,16 +139,36 @@ Ontology Card 是第一版核心卡片。
 
 Ontology Card 的输出必须能被 Graph View 和 Memo View 同时使用。
 
+Ontology Card 需要强化 Memo 输出质量：
+
+- Memo 不应只是简单摘要，需要形成可阅读的结构化分析文档。
+- Memo 至少覆盖背景、核心问题、对象与关系、关键假设、证据、结论、开放问题和下一步建议。
+- Memo 内容需要尽量引用同一个 Knowledge Object 中的 nodes、claims、evidence 和 openQuestions。
+- Prompt 需要明确要求模型输出足够完整的 memo.sections，而不是只生成短句。
+- 用户可以在 Prompt Detail 中编辑 Ontology Card 的 prompt，以调整 Memo 深度、输出重点和分析风格。
+- 被编辑后的 Ontology Card 仍需遵守同一个结构化输出 schema，不能破坏 Graph、Memo、JSON、Node Inspector 的同源输出。
+
 ## Artifact Workspace
 
 右侧输出区第一版支持：
 
 - Graph View：展示节点和关系。
 - Memo View：展示结构化分析文档。
+- Prop/Table View：轻量展示同一次 Knowledge Object 中的 claims、evidence 和 openQuestions。
 - JSON View：查看原始结构化结果。
 - Node Inspector：点击节点后查看类型、描述、来源和置信度。
+- Run Failed 状态：展示可理解的错误信息；如果失败 Run 保留了模型 raw output，需要展示截断预览，方便定位 JSON 解析失败或截断问题。
 
-Prop View 可以保留入口，但第一版不要求完整实现。
+Graph View 交互要求：
+
+- Graph 使用 React Flow 渲染节点和边。
+- 用户需要能拖拽单个节点并改变节点位置。
+- 节点被拖拽后，相关边需要跟随节点位置更新。
+- 节点拖拽结束后，新的节点位置应写回同一次 Artifact 的 Knowledge Object，刷新恢复和 JSON Artifact 导出都应保留该布局。
+- 画布整体平移和缩放仍需保留，但不能替代节点级拖拽。
+- 点击节点时应选中节点并同步更新 Node Inspector。
+
+Prop View 第一版只做轻量表格查看，不做完整命题编辑、筛选、导出或高级验证流程。
 
 ## 模型设置
 
@@ -147,10 +178,15 @@ Prop View 可以保留入口，但第一版不要求完整实现。
 - Model
 - API Key
 - Temperature
+- Max Tokens（可选，留空时使用当前 Method Card 的推荐输出上限）
 
 模型调用使用 OpenAI-compatible `/v1/chat/completions`。
 
 如果模型调用失败，需要展示可理解的错误信息。
+
+如果模型返回了内容但 JSON 解析失败，系统需要展示错误原因和 raw output 截断预览，帮助用户判断是输出截断、非 JSON、code fence 异常还是 schema 漂移。
+
+当用户填写 Max Tokens 时，系统需要在运行前校验其为正整数，并在 Run 的 modelConfig 中记录本次实际使用的输出上限。
 
 ## 本地数据要求
 
@@ -161,19 +197,30 @@ Prop View 可以保留入口，但第一版不要求完整实现。
 - Run
 - Artifact
 - Settings 中的非敏感配置
+- Method Card 的本地 prompt override
 
 刷新或重启应用后，已保存的 Run 和 Artifact 应该继续存在。
 
+用户需要能通过基础 Run History 重新选择已保存 Run，右侧 Artifact Workspace 应展示该 Run 对应的 Graph、Memo、JSON 和 Inspector。
+
+Node Inspector 的来源展示应优先使用当前 Run 的 Source 输入快照；即使用户后续删除或重命名左侧 Source，历史 Artifact 仍应尽量显示运行当时的 Source 标题、类型、字数和 sourceId。
+
 API Key 默认不写入仓库，不提交到任何文档或环境文件。
+
+当用户编辑并保存 Method Card prompt 后，系统需要保存该卡片的本地 override。
+
+Run 记录需要能追踪本次运行实际使用的卡片版本和 prompt 快照，避免后续修改 prompt 后无法解释历史 Artifact。
 
 ## 导出功能
 
 第一版需要支持：
 
-- 导出 Memo 为 Markdown。
-- 导出 Artifact 为 JSON。
+- 导出 Memo 为 Markdown，Markdown 需要包含 Run Trace，用于记录 Case、Run、Card、Model、Source IDs、时间和耗时。
+- 导出 Artifact 为 JSON，导出文件需要包含 Artifact 的 id、runId、sourceIds、type、createdAt 和同一次 Run 的 Knowledge Object。
 
 导出内容必须来自同一次 Run 的结构化结果。
+
+JSON View 中的 `Copy JSON` 复制当前可见的 Knowledge Object；顶部导出按钮导出完整 Artifact JSON envelope。
 
 ## 当前版本范围
 
@@ -182,15 +229,24 @@ API Key 默认不写入仓库，不提交到任何文档或环境文件。
 - Playground 三栏主界面
 - 文本输入
 - Source 列表
+- 补充上下文 / 追问 Source
 - Ontology Card
 - Run 按钮和运行状态
 - OpenAI-compatible 模型调用
 - 结构化 JSON 解析
 - Graph View
+- Graph 节点级拖拽
 - Memo View
+- 强化版 Ontology Memo 输出
+- 轻量 Prop/Table View
 - JSON View
 - Node Inspector 基础能力
+- Method Card 单击选中状态
+- Method Card 双击 Prompt Detail 查看
+- Method Card Prompt Detail 编辑修改
+- Ontology Card 本地 prompt override 保存
 - 本地保存 Run
+- Run History 基础查看和切换
 - 导出 Markdown
 - 导出 JSON
 - 基础错误提示

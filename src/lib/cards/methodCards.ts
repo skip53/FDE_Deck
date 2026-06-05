@@ -1,4 +1,4 @@
-import type { CaseRecord, MethodCard, Source } from "../../types";
+import type { CaseRecord, MethodCard, MethodCardPromptOverride, Source } from "../../types";
 
 const ontologyOutputSchema = `{
   "summary": "string",
@@ -69,22 +69,65 @@ function formatSourceForPrompt(source: Source, index: number) {
   ].join("\n");
 }
 
-function buildOntologyUserPrompt(sources: Source[], caseRecord: CaseRecord) {
-  return [
-    `Case: ${caseRecord.title}`,
-    "",
-    "Analyze the following sources with the Ontology Card v0.1 contract.",
-    "Extract objects, concepts, relations, assumptions, evidence, open questions, and conclusions.",
-    "Keep the object compact. Prefer 6 to 10 graph nodes unless the source clearly needs more. Keep memo sections short and avoid long quotes.",
-    "Use the provided sourceId values in sourceRefs whenever possible.",
-    "Return one valid JSON object only. Do not include markdown fences, comments, prose, or trailing commas.",
-    "",
-    "Required JSON schema:",
-    ontologyOutputSchema,
-    "",
-    "Sources:",
+function replaceTemplateToken(template: string, token: string, value: string) {
+  return template.split(token).join(value);
+}
+
+function renderPromptTemplate(
+  template: string,
+  sources: Source[],
+  caseRecord: CaseRecord,
+  outputSchema: string,
+) {
+  return replaceTemplateToken(
+    replaceTemplateToken(
+      replaceTemplateToken(template, "{{caseTitle}}", caseRecord.title),
+      "{{outputSchema}}",
+      outputSchema,
+    ),
+    "{{sources}}",
     sources.map(formatSourceForPrompt).join("\n\n"),
-  ].join("\n");
+  );
+}
+
+const ontologySystemPrompt =
+  "You are Ontology Card v0.1 inside Pixel Knowledge Lab / Playground. You convert messy user context into one compact, valid Universal Knowledge Object. Return JSON only, matching the requested schema. Never return markdown, apologies, explanatory prose, or trailing commas. The graph, memo, claims, evidence, and open questions must all describe the same analysis, not separate answers.";
+
+const ontologyUserPromptTemplate = [
+  "Case: {{caseTitle}}",
+  "",
+  "Analyze the following sources with the Ontology Card v0.1 contract.",
+  "Extract objects, concepts, relations, assumptions, evidence, open questions, and conclusions.",
+  "Keep the object compact. Prefer 6 to 10 graph nodes unless the source clearly needs more. Keep quotes short.",
+  "Use the provided sourceId values in sourceRefs whenever possible.",
+  "Source type guidance:",
+  "- type=text/txt/markdown/pdfText: treat as primary material.",
+  "- type=context: treat as supplemental context that can refine assumptions, evidence, and memo framing.",
+  "- type=question: treat as the user's follow-up or clarifying question; reflect it in coreQuestion, openQuestions, claims, and memo when relevant.",
+  "",
+  "Memo requirements:",
+  "- memo.sections must read like a structured analysis document, not a chat answer or a one-paragraph summary.",
+  "- Cover these sections when the source supports them: 背景, 核心问题, 对象与关系, 关键假设, 证据, 结论, 开放问题, 下一步建议.",
+  "- Each section should include a useful body paragraph and may include 2 to 5 concise bullets.",
+  "- Reuse the same nodes, claims, evidence, and openQuestions in the memo. Do not invent a separate memo-only analysis.",
+  "- Use relatedNodeIds for sections that discuss specific graph nodes.",
+  "",
+  "Return one valid JSON object only. Do not include markdown fences, comments, prose, or trailing commas.",
+  "",
+  "Required JSON schema:",
+  "{{outputSchema}}",
+  "",
+  "Sources:",
+  "{{sources}}",
+].join("\n");
+
+function createPromptChain(system: string, userTemplate: string, outputSchema: string) {
+  return {
+    system,
+    userTemplate,
+    buildUserPrompt: (sources: Source[], caseRecord: CaseRecord) =>
+      renderPromptTemplate(userTemplate, sources, caseRecord, outputSchema),
+  };
 }
 
 export const methodCards: MethodCard[] = [
@@ -99,6 +142,7 @@ export const methodCards: MethodCard[] = [
     inputContract: [
       "At least one text-like Source is required.",
       "Sources should include the raw context, notes, excerpts, or problem statement.",
+      "Supplemental context and follow-up question Sources may refine the analysis without starting a separate chat flow.",
       "The card can run on mixed pasted text, TXT, Markdown, and best-effort PDF text Sources.",
     ],
     processSteps: [
@@ -110,11 +154,11 @@ export const methodCards: MethodCard[] = [
       "Attach source references wherever the input supports a node, claim, or relation.",
     ],
     outputSchema: ontologyOutputSchema,
-    promptChain: {
-      system:
-        "You are Ontology Card v0.1 inside Pixel Knowledge Lab / Playground. You convert messy user context into one compact, valid Universal Knowledge Object. Return JSON only, matching the requested schema. Never return markdown, apologies, explanatory prose, or trailing commas.",
-      buildUserPrompt: buildOntologyUserPrompt,
-    },
+    promptChain: createPromptChain(
+      ontologySystemPrompt,
+      ontologyUserPromptTemplate,
+      ontologyOutputSchema,
+    ),
     modelPolicy: {
       defaultTemperature: 0.2,
       recommendedMaxTokens: 6000,
@@ -181,4 +225,23 @@ export const methodCards: MethodCard[] = [
 
 export function getDefaultMethodCard() {
   return methodCards[0];
+}
+
+export function applyMethodCardPromptOverrides(
+  cards: MethodCard[],
+  overrides: MethodCardPromptOverride[],
+) {
+  const overrideByCardId = new Map(overrides.map((override) => [override.cardId, override]));
+
+  return cards.map((card) => {
+    const override = overrideByCardId.get(card.id);
+    if (!override || !card.promptChain) return card;
+
+    return {
+      ...card,
+      version: `${card.version}+local`,
+      promptChain: createPromptChain(override.system, override.userTemplate, card.outputSchema),
+      promptOverride: override,
+    };
+  });
 }

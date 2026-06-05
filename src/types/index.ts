@@ -1,4 +1,4 @@
-export type SourceType = "text" | "markdown" | "txt" | "pdfText";
+export type SourceType = "text" | "context" | "question" | "markdown" | "txt" | "pdfText";
 
 export type RunStatus = "idle" | "running" | "success" | "error";
 
@@ -32,6 +32,13 @@ export interface Source {
   metadata: SourceMetadata;
 }
 
+export type SourceTraceSummary = Pick<Source, "id" | "title" | "type" | "metadata">;
+
+export type SourceSnapshot = Pick<
+  Source,
+  "id" | "title" | "type" | "content" | "metadata"
+>;
+
 export interface EvidenceRef {
   sourceId: string;
   locator?: string;
@@ -51,6 +58,11 @@ export type KnowledgeNodeType =
   | "source"
   | string;
 
+export interface KnowledgeNodePosition {
+  x: number;
+  y: number;
+}
+
 export interface KnowledgeNode {
   id: string;
   label: string;
@@ -58,6 +70,7 @@ export interface KnowledgeNode {
   description?: string;
   sourceRefs?: EvidenceRef[];
   confidence?: number;
+  position?: KnowledgeNodePosition;
 }
 
 export interface KnowledgeEdge {
@@ -136,9 +149,30 @@ export interface ModelSettings {
   maxTokens?: number;
 }
 
+export interface MethodCardPromptOverride {
+  cardId: string;
+  system: string;
+  userTemplate: string;
+  updatedAt: string;
+}
+
+export interface RunPromptSnapshot {
+  system: string;
+  userPromptTemplate: string;
+  resolvedUserPrompt: string;
+  outputSchema: string;
+  inputContract: string[];
+  processSteps: string[];
+  modelPolicy: {
+    defaultTemperature: number;
+    recommendedMaxTokens?: number;
+  };
+  overrideUpdatedAt?: string;
+}
+
 export interface RunInputSnapshot {
   sourceIds: string[];
-  sources: Array<Pick<Source, "id" | "title" | "type" | "content" | "metadata">>;
+  sources: SourceSnapshot[];
 }
 
 export interface Run {
@@ -149,6 +183,7 @@ export interface Run {
   status: RunStatus;
   inputSnapshot: RunInputSnapshot;
   modelConfig: ModelSettings;
+  promptSnapshot?: RunPromptSnapshot;
   startedAt: string;
   finishedAt?: string;
   durationMs?: number;
@@ -172,6 +207,7 @@ export interface Artifact {
 
 export interface PromptChain {
   system: string;
+  userTemplate: string;
   buildUserPrompt: (sources: Source[], caseRecord: CaseRecord) => string;
 }
 
@@ -186,6 +222,7 @@ export interface MethodCard {
   processSteps: string[];
   outputSchema: string;
   promptChain?: PromptChain;
+  promptOverride?: MethodCardPromptOverride;
   modelPolicy: {
     defaultTemperature: number;
     recommendedMaxTokens?: number;

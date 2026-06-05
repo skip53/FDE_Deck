@@ -1,9 +1,10 @@
-import type { KnowledgeEdge, KnowledgeNode } from "../types";
+import type { KnowledgeEdge, KnowledgeNode, SourceTraceSummary } from "../types";
 
 interface NodeInspectorProps {
   node?: KnowledgeNode;
   nodes: KnowledgeNode[];
   edges: KnowledgeEdge[];
+  sources: SourceTraceSummary[];
 }
 
 function formatConfidence(value?: number) {
@@ -11,7 +12,12 @@ function formatConfidence(value?: number) {
   return `${Math.round(value * 100)}%`;
 }
 
-export function NodeInspector({ node, nodes, edges }: NodeInspectorProps) {
+function sourceTypeLabel(source: SourceTraceSummary) {
+  if (source.type === "pdfText") return "PDF Text";
+  return source.type.toUpperCase();
+}
+
+export function NodeInspector({ node, nodes, edges, sources }: NodeInspectorProps) {
   if (!node) {
     return (
       <aside className="border-l border-[#232821] bg-[#f5efe2] p-4 text-sm text-[#626a5b]">
@@ -22,6 +28,7 @@ export function NodeInspector({ node, nodes, edges }: NodeInspectorProps) {
   }
 
   const nodeById = new Map(nodes.map((item) => [item.id, item]));
+  const sourceById = new Map(sources.map((source) => [source.id, source]));
   const relatedEdges = edges.filter((edge) => edge.source === node.id || edge.target === node.id);
 
   return (
@@ -50,13 +57,25 @@ export function NodeInspector({ node, nodes, edges }: NodeInspectorProps) {
         <p className="text-[11px] font-black uppercase text-[#6f5f35]">Source Refs</p>
         {node.sourceRefs?.length ? (
           <div className="mt-2 space-y-2">
-            {node.sourceRefs.map((ref) => (
-              <div key={`${ref.sourceId}-${ref.quote || ref.note || ref.locator}`} className="border border-[#d1c7b5] bg-[#fffaf0] p-2 text-xs leading-5">
-                <p className="font-black">{ref.sourceId}</p>
-                {ref.quote ? <p className="mt-1">{ref.quote}</p> : null}
-                {ref.note ? <p className="mt-1 text-[#626a5b]">{ref.note}</p> : null}
-              </div>
-            ))}
+            {node.sourceRefs.map((ref, index) => {
+              const source = sourceById.get(ref.sourceId);
+              return (
+                <div
+                  key={`${ref.sourceId}-${index}-${ref.quote || ref.note || ref.locator || ""}`}
+                  className="border border-[#d1c7b5] bg-[#fffaf0] p-2 text-xs leading-5"
+                >
+                  <p className="break-words font-black">{source?.title || ref.sourceId}</p>
+                  <p className="mt-1 break-all text-[10px] font-bold uppercase text-[#626a5b]">
+                    {source
+                      ? `${sourceTypeLabel(source)} · ${source.metadata.charCount} chars · ${source.id}`
+                      : ref.sourceId}
+                  </p>
+                  {ref.locator ? <p className="mt-1 text-[#626a5b]">{ref.locator}</p> : null}
+                  {ref.quote ? <p className="mt-1">{ref.quote}</p> : null}
+                  {ref.note ? <p className="mt-1 text-[#626a5b]">{ref.note}</p> : null}
+                </div>
+              );
+            })}
           </div>
         ) : (
           <p className="mt-2 text-sm text-[#626a5b]">No source refs.</p>

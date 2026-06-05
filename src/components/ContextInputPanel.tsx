@@ -1,5 +1,7 @@
 import { useRef } from "react";
-import type { CaseRecord, Source } from "../types";
+import type { CaseRecord, Source, SourceType } from "../types";
+
+type DraftSourceType = Extract<SourceType, "text" | "context" | "question">;
 
 interface ContextInputPanelProps {
   caseRecord: CaseRecord;
@@ -8,7 +10,7 @@ interface ContextInputPanelProps {
   draftText: string;
   onDraftChange: (value: string) => void;
   onCaseTitleChange: (value: string) => void;
-  onAddTextSource: () => void;
+  onAddTextSource: (type: DraftSourceType) => void;
   onClearDraft: () => void;
   onFilesSelected: (files: FileList) => void;
   onSelectSource: (sourceId: string) => void;
@@ -18,6 +20,8 @@ interface ContextInputPanelProps {
 
 function sourceTypeLabel(source: Source) {
   if (source.type === "pdfText") return "PDF Text";
+  if (source.type === "context") return "补充上下文";
+  if (source.type === "question") return "追问";
   return source.type.toUpperCase();
 }
 
@@ -67,25 +71,43 @@ export function ContextInputPanel({
           className="mt-2 min-h-[180px] resize-none border border-[#232821] bg-[#fffdf7] p-3 text-sm leading-6 outline-none focus:shadow-[4px_4px_0_#c49a32]"
           value={draftText}
           onChange={(event) => onDraftChange(event.currentTarget.value)}
-          placeholder="Paste notes, product ideas, customer context, meeting excerpts, or research fragments."
+          placeholder="粘贴资料、产品想法、客户情境、会议摘录；也可以输入补充上下文或追问。"
         />
 
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="mt-3 grid grid-cols-3 gap-2">
           <button
             className="border border-[#232821] bg-[#244f46] px-3 py-2 text-xs font-black uppercase text-white shadow-[3px_3px_0_#232821] disabled:cursor-not-allowed disabled:bg-[#b9b4a7] disabled:text-[#5f6259]"
             disabled={!canAdd}
-            onClick={onAddTextSource}
+            onClick={() => onAddTextSource("text")}
             type="button"
           >
-            Add Source
+            添加资料
           </button>
+          <button
+            className="border border-[#232821] bg-[#6f5f35] px-3 py-2 text-xs font-black uppercase text-white shadow-[3px_3px_0_#232821] disabled:cursor-not-allowed disabled:bg-[#b9b4a7] disabled:text-[#5f6259]"
+            disabled={!canAdd}
+            onClick={() => onAddTextSource("context")}
+            type="button"
+          >
+            添加补充
+          </button>
+          <button
+            className="border border-[#232821] bg-[#c49a32] px-3 py-2 text-xs font-black uppercase text-[#20251f] shadow-[3px_3px_0_#232821] disabled:cursor-not-allowed disabled:bg-[#b9b4a7] disabled:text-[#5f6259]"
+            disabled={!canAdd}
+            onClick={() => onAddTextSource("question")}
+            type="button"
+          >
+            添加追问
+          </button>
+        </div>
+        <div className="mt-2 grid grid-cols-1 gap-2">
           <button
             className="border border-[#232821] bg-[#fffaf0] px-3 py-2 text-xs font-black uppercase shadow-[3px_3px_0_#232821] disabled:cursor-not-allowed disabled:text-[#8a8a80]"
             disabled={!draftText}
             onClick={onClearDraft}
             type="button"
           >
-            Clear
+            清空
           </button>
         </div>
 
@@ -105,7 +127,7 @@ export function ContextInputPanel({
           onClick={() => fileInputRef.current?.click()}
           type="button"
         >
-          Add TXT / MD / PDF Text
+          添加 TXT / MD / PDF 文本
         </button>
 
         <section className="mt-4 flex min-h-0 flex-1 flex-col">
@@ -116,7 +138,7 @@ export function ContextInputPanel({
 
           {sources.length === 0 ? (
             <div className="mt-3 border border-[#b8b0a0] bg-[#fffaf0] p-3 text-sm text-[#5f6259]">
-              No Sources yet.
+              暂无 Source。
             </div>
           ) : (
             <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-auto pr-1">
@@ -151,7 +173,7 @@ export function ContextInputPanel({
                         onClick={() => onDeleteSource(source.id)}
                         type="button"
                       >
-                        Del
+                        删除
                       </button>
                     </div>
                     {source.metadata.fileName ? (
@@ -179,7 +201,7 @@ export function ContextInputPanel({
             {selectedSource.content.slice(0, 700)}
           </p>
         ) : (
-          <p className="mt-2 text-xs text-[#aeb5aa]">Select a Source to inspect its text.</p>
+          <p className="mt-2 text-xs text-[#aeb5aa]">选择一个 Source 查看文本。</p>
         )}
       </div>
     </aside>

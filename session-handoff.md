@@ -8,8 +8,7 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 
 ## 未完成 / 待处理
 
-- [ ] 使用真实 OpenRouter API Key 和目标模型完成一次端到端 Ontology Card 运行。
-- [ ] 根据真实模型输出样本继续补充 JSON 归一化和错误提示边界。
+- [ ] 根据后续真实模型输出样本继续补充 JSON 归一化和错误提示边界。
 - [ ] 若真实输出仍偏长，继续压缩 Ontology Card schema / prompt 或增加“简版输出”模式。
 - [ ] 若后续需要保存 API Key，必须单独设计安全存储方案，不能写入 localStorage 或普通配置文件。
 - [ ] 若要增强 PDF Source，评估引入专门 PDF text extraction 依赖或 Tauri 侧解析。
@@ -40,6 +39,8 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 
 - [x] 定义 Case、Source、Method Card、Run、Artifact、Settings、Universal Knowledge Object。
 - [x] 支持大段文本输入、添加 Source、重命名 Source、删除 Source、Source 摘要预览。
+- [x] 删除当前选中 Source 后会自动选择相邻剩余 Source；删除最后一个 Source 才回到空态。
+- [x] 草稿文本可保存为普通资料、补充上下文或追问 Source；补充/追问会进入同一次 Run 的 Sources，不引入聊天式多轮流程。
 - [x] 支持 TXT / Markdown 文件读取。
 - [x] 支持轻量 PDF 文本抽取；压缩或扫描 PDF 可能失败并显示错误。
 - [x] 展示内置卡片：Ontology 可运行，Tractatus / FDE / Product Analysis / AI Coding Spec 为 Coming Soon。
@@ -63,6 +64,10 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] Run 会在 `finishReason === "length"` 时提前提示模型输出被截断，而不是继续进入 JSON 解析。
 - [x] JSON 解析失败会显示截断判断和原始输出预览，便于定位 provider 输出问题。
 - [x] 失败 Run 会保留本次模型 raw output，便于后续检查。
+- [x] Model Settings 已增加可选 Max Tokens 输入；留空使用当前 Method Card 的 recommendedMaxTokens，填写时作为非敏感 Settings 保存。
+- [x] 运行前会校验 Max Tokens 必须为正整数或留空。
+- [x] Run modelConfig 已记录本次实际使用的 maxTokens：用户填写值优先，否则使用卡片推荐值。
+- [x] PRD 和架构文档已同步可选 Max Tokens 设置、校验和 Run modelConfig 记录规则。
 - [x] 结构化输出支持直接 JSON 和 ```json code fence。
 - [x] JSON 归一化会补齐缺失数组、节点/边 id 和 metadata。
 - [x] Graph View 使用 React Flow 渲染节点和边。
@@ -72,6 +77,41 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] Artifact 支持 Markdown / JSON 导出。
 - [x] Case、Source、Run、Artifact、非敏感 Settings 可刷新恢复。
 - [x] API Key 默认只保留在会话 state，不写入 localStorage 或普通配置文件。
+- [x] Graph View 已改为 React Flow 受控节点状态，支持节点级拖拽写回位置。
+- [x] Graph 节点拖拽开始时会同步选中节点，边继续读取同一组节点和边数据。
+- [x] Graph 节点拖拽结束后会将节点 position 写回当前 Artifact 的 Knowledge Object，并同步更新 Artifact rawJson，支持刷新恢复和 JSON Artifact 导出保留布局。
+- [x] KnowledgeNode 已增加可选 position 布局元数据，JSON 归一化会保留模型或历史 Artifact 中已有的节点位置。
+- [x] Ontology Card prompt 已强化 Memo 要求，明确覆盖背景、核心问题、对象与关系、关键假设、证据、结论、开放问题和下一步建议。
+- [x] Method Card prompt chain 已拆出可展示和可编辑的 system prompt 与 user prompt template。
+- [x] Method Card 单击选中状态包含明确背景色、边框、阴影和 `aria-pressed`。
+- [x] Method Card 双击会打开 Prompt Detail 面板，展示 system prompt、user prompt template、输出 schema、输入要求、处理步骤和模型策略。
+- [x] Prompt Detail 面板已提供 `编辑修改` 模式，Ontology Card 可编辑 system prompt 和 user prompt template。
+- [x] Prompt Detail 保存后会生成 Ontology Card 本地 prompt override，并写入 localStorage 工作区状态。
+- [x] Run 已记录实际使用的 prompt 快照，包括 system prompt、user prompt template、渲染后 user prompt、schema、输入要求、处理步骤和模型策略。
+- [x] 本地保存层已支持 Method Card prompt override，旧 localStorage 状态会兼容为空数组。
+- [x] 架构文档已同步 Method Card prompt override 和 Run prompt snapshot 数据边界。
+- [x] Method Cartridge Rack 已增加基础 Run History，展示已保存 Run 并支持切换右侧 Artifact。
+- [x] PRD 和架构文档已同步 Run History 基础查看 / 切换能力。
+- [x] JSON 归一化已兼容 PRD 字段变体：`entities` / `concepts` -> `nodes`，`relationships` / `relations` -> `edges`。
+- [x] JSON 归一化已把 `assumptions` / `conclusions` 对象和字符串统一转为 typed `claims`。
+- [x] JSON 归一化的 `assumptions` / `conclusions` fallback claim 构造已整理为复用 helper，避免类型兜底逻辑重复。
+- [x] 当模型未返回 `memo.sections` 时，运行时会基于同一 Knowledge Object 生成保底结构化 Memo sections。
+- [x] 架构文档已同步 PRD 字段变体归一化和 fallback Memo 边界。
+- [x] Artifact Workspace 的 Prop 入口已接入轻量 Prop/Table View。
+- [x] Prop/Table View 读取同一份 `UniversalKnowledgeObject` 的 claims、evidence 和 openQuestions，不触发额外模型调用。
+- [x] PRD 和架构文档已同步轻量 Prop/Table View 的第一版边界。
+- [x] Run 按钮禁用逻辑已改为读取全局 running Run，避免用户切换到历史 Run 后重复启动新 Run。
+- [x] `Mark Interrupted` 已改为始终作用于当前 running Run，而不是仅作用于当前选中的历史 Run。
+- [x] Run Failed 状态已展示失败 Run 的 raw output 截断预览，便于定位 JSON 解析失败、截断或 schema 漂移。
+- [x] PRD 和架构文档已同步失败 Run raw output 预览的数据边界。
+- [x] JSON 导出已改为完整 Artifact envelope，包含 artifact id、caseId、runId、sourceIds、type、createdAt、knowledgeObject、memoMarkdown 和 rawJson。
+- [x] JSON View 的 `Copy JSON` 保持复制当前可见的 `UniversalKnowledgeObject`，不混入 Artifact envelope。
+- [x] PRD 和架构文档已同步 JSON Artifact 导出 envelope 与 JSON View copy 的边界。
+- [x] Markdown Memo 导出已增加 Run Trace，包含 Case、Generated、Run、Card、Model、Source IDs、Started、Finished 和 Duration。
+- [x] PRD 和架构文档已同步 Markdown Run Trace 导出边界。
+- [x] Node Inspector 已接入当前本地 Source 列表，sourceRefs 可展示 Source 标题、类型、字数和原始 sourceId。
+- [x] Node Inspector 的来源目录已合并当前 Source 和选中 Run 的 inputSnapshot.sources；历史 Artifact 在 Source 删除或重命名后仍优先展示运行当时的 Source trace。
+- [x] PRD 和架构文档已同步 Run snapshot source trace 规则。
 
 ## 已验证
 
@@ -86,20 +126,103 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] 当前修改后 JSON parse error preview 和 `finishReason=length` 处理可编译。
 - [x] 当前修改后页面在 Vite 1422 端口可渲染，Run 区域空状态和禁用逻辑可见。
 - [x] 不带 API Key 请求 OpenRouter endpoint 返回预期 401，确认 endpoint 和网络可达。
+- [x] 已使用真实 OpenRouter API Key 跑通文本 Source -> Ontology Card -> 模型调用 -> 结构化结果主链路。
+- [x] 已在真实运行中验证 OpenRouter API Key、Tauri provider proxy、JSON response format 和文本处理链路可用。
 - [x] 浏览器验证三栏首屏、Source 添加、本地恢复、Run 启用/禁用规则。
 - [x] 修复 1280px 宽度下 Artifact Workspace 顶栏按钮挤压标题的问题。
+- [x] PRD 已补充 Graph 节点级拖拽、强化 Memo、Method Card 单击选中和双击 Prompt Detail 需求。
+- [x] 本轮修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮浏览器验证本地页面可渲染三栏 Playground。
+- [x] 本轮浏览器验证 Ontology Card 双击可打开 Prompt Detail 面板。
+- [x] 本轮浏览器验证 Prompt Detail 可进入编辑模式，并可取消关闭。
+- [x] 本轮浏览器验证 Source 添加后 Run 禁用原因从缺 Source 切换到缺 Model，随后删除测试 Source 后恢复空状态。
+- [x] 本轮隔离 Playwright fixture 验证 Graph 节点级拖拽：目标节点位置变化、边路径变化、Node Inspector 同步到拖拽节点。
+- [x] 本轮隔离 Playwright 验证 Ontology prompt override 保存后出现 Local 状态和 `0.1.0+local` 版本。
+- [x] 本轮隔离 Playwright 验证刷新后 prompt override 可恢复，重新打开 Prompt Detail 能看到保存后的 system/user prompt template。
+- [x] 本轮再次通过 TypeScript 检查：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮再次通过 Vite 构建：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮新增 Run History 后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮新增 Run History 后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮隔离 Playwright fixture 验证两个已保存 Run 会显示为 Run History，并可切换右侧 Artifact。
+- [x] 本轮用内存转译样本验证 `entities` / `concepts` / `relationships` 可归一为 Graph nodes / edges。
+- [x] 本轮用内存转译样本验证 `evidence.quote` 可合成为 evidence 节点。
+- [x] 本轮用内存转译样本验证对象形式 `conclusions` 会归一为 `conclusion` claim。
+- [x] 本轮用内存转译样本验证缺失 `memo.sections` 时会生成背景、核心问题、对象与关系、关键假设、证据、结论、开放问题等 fallback Memo sections。
+- [x] 本轮归一化增强后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮归一化增强后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮 fallback claim helper 整理后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 fallback claim helper 整理后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮轻量 Prop/Table View 后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮轻量 Prop/Table View 后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证本地 Vite 页面可打开，Artifact Workspace 顶栏包含 Prop 入口。
+- [x] 本轮使用隔离 Playwright fixture 验证 Prop/Table View 可展示 claims、evidence、openQuestions 和对应 section 行数。
+- [x] 本轮全局运行锁修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮全局运行锁修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证本地 Vite 页面可打开，Method Cartridge Rack 和 Run Card 可见。
+- [x] 本轮使用隔离 Playwright fake Tauri fixture 验证：启动 pending Run 后切换到历史 success Run，Run Card 仍保持禁用 Running 状态，并显示运行中提示。
+- [x] 本轮 Run Failed raw output 预览修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 Run Failed raw output 预览修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证本地 Vite 页面可打开，Artifact Workspace 和 Run Card 可见。
+- [x] 本轮使用隔离 Playwright fixture 验证失败 Run 会展示 Run Failed、Raw Output Preview 和模型破损 JSON 预览。
+- [x] 本轮 JSON Artifact envelope 导出修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 JSON Artifact envelope 导出修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证本地 Vite 页面可打开，Artifact Workspace 和 JSON 按钮可见。
+- [x] 本轮使用隔离 Playwright fixture 验证 JSON 导出下载文件包含 artifact id、runId、sourceIds 和 knowledgeObject。
+- [x] 本轮使用隔离 Playwright fixture 验证 JSON View 的 `Copy JSON` 复制的是 Knowledge Object，不包含 Artifact envelope id。
+- [x] 本轮 Markdown Run Trace 修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 Markdown Run Trace 修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证本地 Vite 页面可打开，Artifact Workspace 和 MD 按钮可见。
+- [x] 本轮使用隔离 Playwright fixture 验证 Markdown 导出文件包含 Run Trace 的 Case、Run、Card、Model、Source IDs、Started、Finished、Duration 和 Memo 正文。
+- [x] 本轮 Node Inspector Source trace 修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 Node Inspector Source trace 修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证本地 Vite 页面可打开，Artifact Workspace 和 Method Cartridge Rack 可见。
+- [x] 本轮使用隔离 Playwright fixture 验证 Node Inspector 可显示匹配 Source 的标题、sourceId、类型 / 字数和 quote。
+- [x] 本轮 Run snapshot Source trace 修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 Run snapshot Source trace 修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证本地 Vite 页面可打开，Artifact Workspace 和 Method Cartridge Rack 可见。
+- [x] 本轮使用隔离 Playwright fixture 验证当前 Source 列表为空时，Node Inspector 仍可从选中 Run 的 inputSnapshot.sources 显示 Source 标题、sourceId、类型 / 字数和 quote。
+- [x] 本轮 Graph position persistence 修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 Graph position persistence 修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证本地 Vite 页面可打开，Artifact Workspace 和 Method Cartridge Rack 可见。
+- [x] 本轮使用隔离 Playwright fixture 验证 Graph 节点拖拽后 position 写入 Artifact Knowledge Object、Artifact rawJson 同步更新，并在第二次页面加载后保留。
+- [x] 本轮 Max Tokens UI 修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 Max Tokens UI 修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证本地 Vite 页面可打开，Model Settings 中 Max Tokens 入口可见。
+- [x] 本轮使用隔离 Playwright fixture 验证填写 Max Tokens 会保存到非敏感 Settings。
+- [x] 本轮使用隔离 Playwright fake Tauri fixture 验证填写 Max Tokens 后，模型请求 request.maxTokens 和 Run modelConfig.maxTokens 均使用用户填写值。
+- [x] 本轮使用隔离 Playwright fake Tauri fixture 验证 Max Tokens 留空时，模型请求和 Run modelConfig 使用 Ontology Card recommendedMaxTokens。
+- [x] 本轮使用隔离 Playwright fixture 验证 Max Tokens 为 0 时 Run 按钮禁用并显示正整数错误。
+- [x] 本轮 Source 删除选择恢复修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 Source 删除选择恢复修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证删除中间选中 Source 后，会自动选中相邻下一个 Source。
+- [x] 本轮使用内置浏览器验证删除末尾选中 Source 后，会自动回退到前一个 Source；删除最后一个 Source 后回到空态。
+- [x] 本轮使用内置浏览器验证删除非选中 Source 不会改变当前选中项。
+- [x] 本轮补充上下文 / 追问 Source 修改后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮补充上下文 / 追问 Source 修改后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮使用内置浏览器验证草稿区出现 `添加资料`、`添加补充`、`添加追问` 三个入口。
+- [x] 本轮使用内置浏览器验证普通资料、补充上下文、追问 Source 可创建，并在 Source 列表显示 `TEXT`、`补充上下文`、`追问` 类型标签。
+- [x] 本轮使用内置浏览器刷新页面后，验证三类 Source 仍可恢复；测试 Source 已通过 UI 删除清理。
 
 ## 未验证 / 剩余风险
 
-- [ ] 未使用真实 OpenRouter API Key 跑完整模型调用。
-- [ ] 未在真实 Tauri 桌面壳内用 OpenRouter API Key 跑完整模型调用。
-- [ ] 未验证真实 OpenRouter 模型在 `response_format: json_object` 下能稳定返回完整 Ontology JSON。
+- [ ] 本轮未用真实 OpenRouter API Key 重新运行强化后的 Ontology Card Memo 输出。
+- [ ] Max Tokens UI 和 Run modelConfig 已用 fake Tauri fixture 验证，仍未用真实 provider 验证不同 max_tokens 上限对截断问题的改善。
+- [ ] Graph 拖拽已用测试 fixture 验证，仍未用真实 provider 生成 Artifact 复测。
+- [ ] Graph position persistence 已用测试 fixture 验证，仍未用真实 provider Artifact 复测刷新恢复和 JSON 导出文件。
+- [ ] Run History 已用测试 fixture 验证，仍未用真实 provider 生成的多 Run 历史复测。
+- [ ] Prop/Table View 已用测试 fixture 验证，仍未用真实 provider 生成 Artifact 复测。
+- [ ] Node Inspector Source trace 已用测试 fixture 验证，仍未用真实 provider 生成 Artifact 复测。
+- [ ] Run snapshot Source trace 已用测试 fixture 验证，仍未用真实 provider Artifact 删除 / 重命名 Source 后复测。
+- [ ] 补充上下文 / 追问 Source 已验证本地创建和刷新恢复，仍未用真实 provider 复测其对 Ontology 输出的影响。
+- [ ] 未验证多个 OpenRouter 模型在 `response_format: json_object` 下都能稳定返回完整 Ontology JSON。
+- [ ] 未验证长文本、多 Source、TXT / Markdown 文件输入下的真实 provider 输出稳定性。
 - [ ] 未验证真实 provider 返回的所有非标准 JSON 变体。
 - [ ] PDF 文本抽取是轻量本地实现，不支持扫描 PDF 或多数压缩文本流。
 - [ ] 未实现 API Key 持久化；若后续需要，必须单独确认并优先使用安全存储方案。
 
 ## 下一步最佳动作
 
-1. 用真实 OpenAI-compatible Base URL、Model、API Key 跑一次端到端：输入文本 -> Ontology Card -> JSON -> Graph / Memo / JSON -> 导出。
-2. 根据真实模型输出样本补充归一化边界处理。
-3. 若要增强 PDF，评估引入专门 PDF text extraction 依赖或 Tauri 侧解析。
+1. 用真实 OpenRouter API Key 重新跑一次 Ontology Card，验证强化后的 Memo sections 是否稳定完整。
+2. 用真实 provider 生成 Artifact 后复测 Graph 拖拽，并检查导出 Markdown / JSON 是否仍来自同一次 Run。
+3. 针对真实模型输出样本继续补充 JSON 归一化和错误提示边界。

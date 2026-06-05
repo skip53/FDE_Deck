@@ -21,11 +21,25 @@ export function buildMemoMarkdown(
   const lines: string[] = [
     `# ${knowledgeObject.memo.title || caseTitle}`,
     "",
-    `Generated: ${knowledgeObject.metadata.createdAt}`,
+    "## Run Trace",
+    "",
+    `- Case: ${caseTitle}`,
+    `- Generated: ${knowledgeObject.metadata.createdAt}`,
+    `- Run: ${run?.id || knowledgeObject.metadata.runId}`,
+    `- Card: ${run ? `${run.cardId}@${run.cardVersion}` : `${knowledgeObject.metadata.cardId}@${knowledgeObject.metadata.cardVersion}`}`,
+    `- Model: ${knowledgeObject.metadata.model}`,
+    `- Sources: ${
+      knowledgeObject.metadata.sourceIds.length > 0
+        ? knowledgeObject.metadata.sourceIds.join(", ")
+        : "none"
+    }`,
   ];
 
   if (run) {
-    lines.push(`Run: ${run.id}`, `Card: ${run.cardId}@${run.cardVersion}`, "");
+    if (run.startedAt) lines.push(`- Started: ${run.startedAt}`);
+    if (run.finishedAt) lines.push(`- Finished: ${run.finishedAt}`);
+    if (typeof run.durationMs === "number") lines.push(`- Duration: ${Math.round(run.durationMs / 1000)}s`);
+    lines.push("");
   } else {
     lines.push("");
   }
@@ -77,7 +91,11 @@ export function makeExportFileName(
 }
 
 export function artifactToJson(artifact: Artifact) {
-  return JSON.stringify(artifact.knowledgeObject, null, 2);
+  return JSON.stringify(artifact, null, 2);
+}
+
+export function knowledgeObjectToJson(knowledgeObject: UniversalKnowledgeObject) {
+  return JSON.stringify(knowledgeObject, null, 2);
 }
 
 export function downloadTextFile(fileName: string, content: string, mimeType: string) {

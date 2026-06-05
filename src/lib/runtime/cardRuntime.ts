@@ -12,6 +12,7 @@ import type {
   MethodCard,
   ModelSettings,
   Run,
+  RunPromptSnapshot,
   Source,
 } from "../../types";
 
@@ -45,7 +46,36 @@ export function validateRunInputs(
   if (settings.temperature < 0 || settings.temperature > 2) {
     return "Temperature must be between 0 and 2.";
   }
+  if (
+    settings.maxTokens !== undefined &&
+    (!Number.isSafeInteger(settings.maxTokens) || settings.maxTokens <= 0)
+  ) {
+    return "Max Tokens must be a positive integer or left empty to use the card default.";
+  }
   return null;
+}
+
+function resolveMaxTokens(settings: ModelSettings, card: MethodCard) {
+  return settings.maxTokens ?? card.modelPolicy.recommendedMaxTokens;
+}
+
+function createPromptSnapshot(
+  card: MethodCard,
+  sources: Source[],
+  caseRecord: CaseRecord,
+): RunPromptSnapshot | undefined {
+  if (!card.promptChain) return undefined;
+
+  return {
+    system: card.promptChain.system,
+    userPromptTemplate: card.promptChain.userTemplate,
+    resolvedUserPrompt: card.promptChain.buildUserPrompt(sources, caseRecord),
+    outputSchema: card.outputSchema,
+    inputContract: [...card.inputContract],
+    processSteps: [...card.processSteps],
+    modelPolicy: { ...card.modelPolicy },
+    overrideUpdatedAt: card.promptOverride?.updatedAt,
+  };
 }
 
 export function createPendingRun({
@@ -74,8 +104,9 @@ export function createPendingRun({
       baseUrl: settings.baseUrl.trim(),
       model: settings.model.trim(),
       temperature: settings.temperature,
-      maxTokens: settings.maxTokens,
+      maxTokens: resolveMaxTokens(settings, card),
     },
+    promptSnapshot: createPromptSnapshot(card, sources, caseRecord),
     startedAt: nowIso(),
   };
 }
@@ -95,22 +126,25 @@ export async function executeMethodCard({
     const validationError = validateRunInputs(card, sources, settings, apiKey);
     if (validationError) throw new Error(validationError);
     if (!card.promptChain) throw new Error("Selected card has no runtime contract.");
+    const systemPrompt = run.promptSnapshot?.system ?? card.promptChain.system;
+    const userPrompt =
+      run.promptSnapshot?.resolvedUserPrompt ?? card.promptChain.buildUserPrompt(sources, caseRecord);
 
     const response = await createChatCompletion({
       baseUrl: settings.baseUrl.trim(),
       apiKey: apiKey.trim(),
       model: settings.model.trim(),
       temperature: settings.temperature,
-      maxTokens: settings.maxTokens || card.modelPolicy.recommendedMaxTokens,
+      maxTokens: resolveMaxTokens(settings, card),
       responseFormat: { type: "json_object" },
       messages: [
         {
           role: "system",
-          content: card.promptChain.system,
+          content: systemPrompt,
         },
         {
           role: "user",
-          content: card.promptChain.buildUserPrompt(sources, caseRecord),
+          content: userPrompt,
         },
       ],
     });

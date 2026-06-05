@@ -2,17 +2,26 @@ import { GraphView } from "./GraphView";
 import { JsonView } from "./JsonView";
 import { MemoView } from "./MemoView";
 import { NodeInspector } from "./NodeInspector";
-import type { Artifact, KnowledgeNode, Run } from "../types";
+import { PropTableView } from "./PropTableView";
+import type {
+  Artifact,
+  KnowledgeNode,
+  KnowledgeNodePosition,
+  Run,
+  SourceTraceSummary,
+} from "../types";
 
 export type ArtifactView = "graph" | "memo" | "prop" | "json";
 
 interface ArtifactWorkspaceProps {
   artifact?: Artifact;
   run?: Run;
+  sourceCatalog: SourceTraceSummary[];
   activeView: ArtifactView;
   selectedNodeId?: string;
   onActiveViewChange: (view: ArtifactView) => void;
   onSelectNode: (nodeId: string) => void;
+  onNodePositionsChange: (updates: Array<{ id: string; position: KnowledgeNodePosition }>) => void;
   onExportMarkdown: () => void;
   onExportJson: () => void;
   onCopyJson: () => void;
@@ -25,6 +34,12 @@ const views: Array<{ id: ArtifactView; label: string }> = [
   { id: "json", label: "JSON" },
 ];
 
+function rawOutputPreview(rawOutput?: string) {
+  const output = rawOutput?.trim();
+  if (!output) return "";
+  return output.length > 1400 ? `${output.slice(0, 1400)}...` : output;
+}
+
 function EmptyArtifact({ run }: { run?: Run }) {
   if (run?.status === "running") {
     return (
@@ -35,11 +50,23 @@ function EmptyArtifact({ run }: { run?: Run }) {
   }
 
   if (run?.status === "error") {
+    const preview = rawOutputPreview(run.rawOutput);
+
     return (
-      <div className="flex h-full items-center justify-center bg-[#f8f4ea] p-8">
-        <div className="max-w-xl border border-[#7b3f2a] bg-[#ead6c7] p-4">
+      <div className="flex h-full items-center justify-center overflow-auto bg-[#f8f4ea] p-8">
+        <div className="max-h-full w-full max-w-2xl overflow-auto border border-[#7b3f2a] bg-[#ead6c7] p-4">
           <p className="text-[11px] font-black uppercase text-[#7b3f2a]">Run Failed</p>
           <p className="mt-2 text-sm leading-6">{run.error}</p>
+          {preview ? (
+            <section className="mt-4 border border-[#7b3f2a] bg-[#fffaf0] p-3">
+              <p className="text-[10px] font-black uppercase text-[#7b3f2a]">
+                Raw Output Preview
+              </p>
+              <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs leading-5 text-[#20251f]">
+                {preview}
+              </pre>
+            </section>
+          ) : null}
         </div>
       </div>
     );
@@ -55,10 +82,12 @@ function EmptyArtifact({ run }: { run?: Run }) {
 export function ArtifactWorkspace({
   artifact,
   run,
+  sourceCatalog,
   activeView,
   selectedNodeId,
   onActiveViewChange,
   onSelectNode,
+  onNodePositionsChange,
   onExportMarkdown,
   onExportJson,
   onCopyJson,
@@ -122,11 +151,13 @@ export function ArtifactWorkspace({
               knowledgeObject={knowledgeObject}
               selectedNodeId={selectedNodeId}
               onSelectNode={onSelectNode}
+              onNodePositionsChange={onNodePositionsChange}
             />
             <NodeInspector
               node={selectedNode}
               nodes={knowledgeObject.nodes}
               edges={knowledgeObject.edges}
+              sources={sourceCatalog}
             />
           </div>
         ) : activeView === "memo" ? (
@@ -134,9 +165,7 @@ export function ArtifactWorkspace({
         ) : activeView === "json" ? (
           <JsonView knowledgeObject={knowledgeObject} onCopyJson={onCopyJson} />
         ) : (
-          <div className="flex h-full items-center justify-center bg-[#f8f4ea] p-8 text-sm font-bold text-[#626a5b]">
-            Prop/Table view is reserved for a later card output.
-          </div>
+          <PropTableView knowledgeObject={knowledgeObject} />
         )}
       </div>
     </section>

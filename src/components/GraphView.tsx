@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   Background,
   Controls,
@@ -6,13 +6,20 @@ import {
   ReactFlow,
   type Edge,
   type Node,
+  useNodesState,
 } from "@xyflow/react";
-import type { KnowledgeEdge, KnowledgeNode, UniversalKnowledgeObject } from "../types";
+import type {
+  KnowledgeEdge,
+  KnowledgeNode,
+  KnowledgeNodePosition,
+  UniversalKnowledgeObject,
+} from "../types";
 
 interface GraphViewProps {
   knowledgeObject: UniversalKnowledgeObject;
   selectedNodeId?: string;
   onSelectNode: (nodeId: string) => void;
+  onNodePositionsChange: (updates: Array<{ id: string; position: KnowledgeNodePosition }>) => void;
 }
 
 const nodeColors: Record<string, { background: string; border: string }> = {
@@ -54,7 +61,7 @@ function nodePosition(index: number) {
 function mapNodes(nodes: KnowledgeNode[], selectedNodeId?: string): Node[] {
   return nodes.map((node, index) => ({
     id: node.id,
-    position: nodePosition(index),
+    position: node.position ?? nodePosition(index),
     data: {
       label: (
         <div>
@@ -87,12 +94,38 @@ function mapEdges(edges: KnowledgeEdge[]): Edge[] {
   }));
 }
 
-export function GraphView({ knowledgeObject, selectedNodeId, onSelectNode }: GraphViewProps) {
-  const nodes = useMemo(
+export function GraphView({
+  knowledgeObject,
+  selectedNodeId,
+  onSelectNode,
+  onNodePositionsChange,
+}: GraphViewProps) {
+  const initialNodes = useMemo(
     () => mapNodes(knowledgeObject.nodes, selectedNodeId),
     [knowledgeObject.nodes, selectedNodeId],
   );
+  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+  const graphIdRef = useRef(knowledgeObject.metadata.runId);
   const edges = useMemo(() => mapEdges(knowledgeObject.edges), [knowledgeObject.edges]);
+  const handleNodeDragStop = (_: unknown, node: Node) => {
+    onNodePositionsChange([{ id: node.id, position: node.position }]);
+  };
+
+  useEffect(() => {
+    const mappedNodes = mapNodes(knowledgeObject.nodes, selectedNodeId);
+    setNodes((currentNodes) => {
+      const graphChanged = graphIdRef.current !== knowledgeObject.metadata.runId;
+      graphIdRef.current = knowledgeObject.metadata.runId;
+
+      if (graphChanged) return mappedNodes;
+
+      const positionById = new Map(currentNodes.map((node) => [node.id, node.position]));
+      return mappedNodes.map((node) => ({
+        ...node,
+        position: positionById.get(node.id) ?? node.position,
+      }));
+    });
+  }, [knowledgeObject.metadata.runId, knowledgeObject.nodes, selectedNodeId, setNodes]);
 
   if (knowledgeObject.nodes.length === 0) {
     return (
@@ -110,7 +143,11 @@ export function GraphView({ knowledgeObject, selectedNodeId, onSelectNode }: Gra
       fitView
       minZoom={0.25}
       maxZoom={1.7}
+      nodesDraggable
+      onNodesChange={onNodesChange}
       onNodeClick={(_, node) => onSelectNode(node.id)}
+      onNodeDragStart={(_, node) => onSelectNode(node.id)}
+      onNodeDragStop={handleNodeDragStop}
     >
       <Background color="#b8b1a2" gap={18} />
       <MiniMap nodeColor="#dfead7" maskColor="rgba(32, 37, 31, 0.08)" pannable zoomable />

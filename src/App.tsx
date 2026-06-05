@@ -2,11 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArtifactWorkspace, type ArtifactView } from "./components/ArtifactWorkspace";
 import { ContextInputPanel } from "./components/ContextInputPanel";
 import { MethodCartridgeRack } from "./components/MethodCartridgeRack";
-import { getDefaultMethodCard, methodCards } from "./lib/cards/methodCards";
+import {
+  applyMethodCardPromptOverrides,
+  getDefaultMethodCard,
+  methodCards,
+} from "./lib/cards/methodCards";
 import {
   artifactToJson,
   buildMemoMarkdown,
   downloadTextFile,
+  knowledgeObjectToJson,
   makeExportFileName,
 } from "./lib/export/exporters";
 import { createId, nowIso } from "./lib/id";
@@ -21,7 +26,17 @@ import {
   saveWorkspaceState,
   type StoredWorkspaceState,
 } from "./lib/storage/localStore";
-import type { Artifact, CaseRecord, ModelSettings, Run, Source } from "./types";
+import type {
+  Artifact,
+  CaseRecord,
+  MethodCardPromptOverride,
+  ModelSettings,
+  Run,
+  Source,
+  SourceTraceSummary,
+  SourceType,
+  KnowledgeNodePosition,
+} from "./types";
 import "./App.css";
 
 const defaultSettings: ModelSettings = {
@@ -94,19 +109,52 @@ function createInitialState(): StoredWorkspaceState {
     runs: [],
     artifacts: [],
     settings: defaultSettings,
+    methodCardOverrides: [],
   };
 }
 
-function nextSourceTitle(text: string, count: number) {
+type DraftSourceType = Extract<SourceType, "text" | "context" | "question">;
+
+function nextSourceTitle(text: string, count: number, type: DraftSourceType) {
   const firstLine = text
     .split(/\r?\n/)
     .map((line) => line.trim())
     .find(Boolean);
-  return firstLine ? firstLine.slice(0, 54) : `Pasted Source ${count + 1}`;
+  const fallbackTitle = `Pasted Source ${count + 1}`;
+  const title = firstLine ? firstLine.slice(0, 48) : fallbackTitle;
+  if (type === "context") return `补充上下文：${title}`;
+  if (type === "question") return `追问：${title}`;
+  return title;
+}
+
+function sourceAddedNotice(type: DraftSourceType) {
+  if (type === "context") return "补充上下文已添加。";
+  if (type === "question") return "追问已添加。";
+  return "Source 已添加。";
 }
 
 function replaceRun(runs: Run[], updatedRun: Run) {
   return runs.map((run) => (run.id === updatedRun.id ? updatedRun : run));
+}
+
+function updateArtifactNodePositions(
+  artifact: Artifact,
+  updates: Array<{ id: string; position: KnowledgeNodePosition }>,
+): Artifact {
+  const positionById = new Map(updates.map((item) => [item.id, item.position]));
+  const knowledgeObject = {
+    ...artifact.knowledgeObject,
+    nodes: artifact.knowledgeObject.nodes.map((node) => {
+      const position = positionById.get(node.id);
+      return position ? { ...node, position } : node;
+    }),
+  };
+
+  return {
+    ...artifact,
+    knowledgeObject,
+    rawJson: JSON.stringify(knowledgeObject, null, 2),
+  };
 }
 
 function App() {
@@ -116,6 +164,9 @@ function App() {
   const [runs, setRuns] = useState<Run[]>(initialState.runs);
   const [artifacts, setArtifacts] = useState<Artifact[]>(initialState.artifacts);
   const [settings, setSettings] = useState<ModelSettings>(initialState.settings);
+  const [methodCardOverrides, setMethodCardOverrides] = useState<MethodCardPromptOverride[]>(
+    initialState.methodCardOverrides,
+  );
   const [selectedRunId, setSelectedRunId] = useState<string | undefined>(
     initialState.selectedRunId,
   );
@@ -130,9 +181,14 @@ function App() {
   const [notice, setNotice] = useState("");
   const interruptedRunIds = useMemo(() => new Set<string>(), []);
 
+  const cards = useMemo(
+    () => applyMethodCardPromptOverrides(methodCards, methodCardOverrides),
+    [methodCardOverrides],
+  );
+
   const selectedCard = useMemo(
-    () => methodCards.find((card) => card.id === selectedCardId) ?? getDefaultMethodCard(),
-    [selectedCardId],
+    () => cards.find((card) => card.id === selectedCardId) ?? cards[0] ?? getDefaultMethodCard(),
+    [cards, selectedCardId],
   );
 
   const selectedRun = useMemo(() => {
@@ -140,15 +196,34 @@ function App() {
     return explicitRun ?? runs[runs.length - 1];
   }, [runs, selectedRunId]);
 
+  const runningRun = useMemo(() => runs.find((run) => run.status === "running"), [runs]);
+
   const selectedArtifact = useMemo(() => {
     if (!selectedRun?.outputArtifactId) return undefined;
     return artifacts.find((artifact) => artifact.id === selectedRun.outputArtifactId);
   }, [artifacts, selectedRun]);
 
+  const sourceTraceCatalog = useMemo<SourceTraceSummary[]>(() => {
+    const sourceById = new Map<string, SourceTraceSummary>(
+      sources.map((source) => [source.id, source]),
+    );
+
+    selectedRun?.inputSnapshot.sources.forEach((source) => {
+      sourceById.set(source.id, source);
+    });
+
+    return Array.from(sourceById.values());
+  }, [selectedRun, sources]);
+
   const validationMessage = useMemo(
     () => validateRunInputs(selectedCard, sources, settings, apiKey) ?? "",
     [apiKey, selectedCard, settings, sources],
   );
+  const runValidationMessage = runningRun
+    ? "A card run is already in progress."
+    : validationMessage;
+  const displayedRunStatus = runningRun?.status ?? selectedRun?.status ?? "idle";
+  const displayedRunDurationMs = runningRun?.durationMs ?? selectedRun?.durationMs;
 
   useEffect(() => {
     setRuns((current) => {
@@ -166,6 +241,7 @@ function App() {
         runs: persistableRuns,
         artifacts,
         settings,
+        methodCardOverrides,
         selectedRunId: persistableRuns.some((run) => run.id === selectedRunId)
           ? selectedRunId
           : undefined,
@@ -173,7 +249,7 @@ function App() {
     } catch (error) {
       setNotice(`Local save failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [artifacts, caseRecord, runs, selectedRunId, settings, sources]);
+  }, [artifacts, caseRecord, methodCardOverrides, runs, selectedRunId, settings, sources]);
 
   useEffect(() => {
     const nodes = selectedArtifact?.knowledgeObject.nodes ?? [];
@@ -194,22 +270,23 @@ function App() {
     }));
   }, []);
 
-  const handleAddTextSource = useCallback(() => {
+  const handleAddTextSource = useCallback((type: DraftSourceType) => {
     const content = draftText.trim();
     if (!content) {
-      setNotice("Source cannot be empty.");
+      setNotice("Source 不能为空。");
       return;
     }
 
     const source = createTextSource({
       caseId: caseRecord.id,
       content,
-      title: nextSourceTitle(content, sources.length),
+      title: nextSourceTitle(content, sources.length, type),
+      type,
     });
     setSources((current) => [...current, source]);
     setSelectedSourceId(source.id);
     setDraftText("");
-    setNotice("Source added.");
+    setNotice(sourceAddedNotice(type));
   }, [caseRecord.id, draftText, sources.length]);
 
   const handleFilesSelected = useCallback(
@@ -250,13 +327,58 @@ function App() {
 
   const handleDeleteSource = useCallback(
     (sourceId: string) => {
-      setSources((current) => current.filter((source) => source.id !== sourceId));
-      if (selectedSourceId === sourceId) setSelectedSourceId(undefined);
+      const deletedIndex = sources.findIndex((source) => source.id === sourceId);
+      const nextSources = sources.filter((source) => source.id !== sourceId);
+
+      setSources(nextSources);
+      if (selectedSourceId === sourceId) {
+        const fallbackIndex = Math.min(Math.max(deletedIndex, 0), nextSources.length - 1);
+        setSelectedSourceId(nextSources[fallbackIndex]?.id);
+      }
+      setNotice("Source deleted.");
     },
-    [selectedSourceId],
+    [selectedSourceId, sources],
+  );
+
+  const handleSelectRun = useCallback((runId: string) => {
+    setSelectedRunId(runId);
+    setActiveView("graph");
+  }, []);
+
+  const handleSavePromptOverride = useCallback(
+    (cardId: string, system: string, userTemplate: string) => {
+      const trimmedSystem = system.trim();
+      const trimmedUserTemplate = userTemplate.trim();
+      if (!trimmedSystem || !trimmedUserTemplate) {
+        setNotice("System prompt and user prompt template are required.");
+        return false;
+      }
+
+      const override: MethodCardPromptOverride = {
+        cardId,
+        system: trimmedSystem,
+        userTemplate: trimmedUserTemplate,
+        updatedAt: nowIso(),
+      };
+
+      setMethodCardOverrides((current) => {
+        const next = current.filter((item) => item.cardId !== cardId);
+        return [...next, override];
+      });
+      setNotice("Method Card prompt override saved.");
+      return true;
+    },
+    [],
   );
 
   const handleRun = useCallback(async () => {
+    if (runningRun) {
+      setSelectedRunId(runningRun.id);
+      setActiveView("graph");
+      setNotice("A card run is already in progress.");
+      return;
+    }
+
     const validationError = validateRunInputs(selectedCard, sources, settings, apiKey);
     if (validationError) {
       setNotice(validationError);
@@ -295,16 +417,17 @@ function App() {
     } else {
       setNotice(result.run.error || "Run failed.");
     }
-  }, [apiKey, caseRecord, interruptedRunIds, selectedCard, settings, sources]);
+  }, [apiKey, caseRecord, interruptedRunIds, runningRun, selectedCard, settings, sources]);
 
   const handleMarkRunInterrupted = useCallback(() => {
-    if (!selectedRun || selectedRun.status !== "running") return;
+    if (!runningRun) return;
 
-    interruptedRunIds.add(selectedRun.id);
-    const interruptedRun = markRunInterrupted(selectedRun);
+    interruptedRunIds.add(runningRun.id);
+    const interruptedRun = markRunInterrupted(runningRun);
     setRuns((current) => replaceRun(current, interruptedRun));
+    setSelectedRunId(runningRun.id);
     setNotice("Run marked as interrupted. You can start a new card run.");
-  }, [interruptedRunIds, selectedRun]);
+  }, [interruptedRunIds, runningRun]);
 
   const handleExportMarkdown = useCallback(() => {
     if (!selectedArtifact) return;
@@ -341,7 +464,7 @@ function App() {
 
   const handleCopyJson = useCallback(async () => {
     if (!selectedArtifact) return;
-    const json = artifactToJson(selectedArtifact);
+    const json = knowledgeObjectToJson(selectedArtifact.knowledgeObject);
 
     try {
       if (navigator.clipboard) {
@@ -359,6 +482,21 @@ function App() {
       setNotice(`Copy failed: ${error instanceof Error ? error.message : String(error)}`);
     }
   }, [selectedArtifact]);
+
+  const handleGraphNodePositionsChange = useCallback(
+    (updates: Array<{ id: string; position: KnowledgeNodePosition }>) => {
+      if (!selectedArtifact || updates.length === 0) return;
+
+      setArtifacts((current) =>
+        current.map((artifact) =>
+          artifact.id === selectedArtifact.id
+            ? updateArtifactNodePositions(artifact, updates)
+            : artifact,
+        ),
+      );
+    },
+    [selectedArtifact],
+  );
 
   return (
     <main className="h-screen overflow-hidden bg-[#d8d2c3] p-3 text-[#20251f]">
@@ -379,20 +517,22 @@ function App() {
         />
 
         <MethodCartridgeRack
-          cards={methodCards}
+          cards={cards}
           selectedCard={selectedCard}
           selectedCardId={selectedCardId}
           settings={settings}
           apiKey={apiKey}
           sourcesCount={sources.length}
-          runStatus={selectedRun?.status ?? "idle"}
-          durationMs={selectedRun?.durationMs}
-          validationMessage={
-            selectedRun?.status === "running" ? "A card run is already in progress." : validationMessage
-          }
+          runs={runs}
+          selectedRunId={selectedRun?.id}
+          runStatus={displayedRunStatus}
+          durationMs={displayedRunDurationMs}
+          validationMessage={runValidationMessage}
           onSelectCard={setSelectedCardId}
           onSettingsChange={setSettings}
           onApiKeyChange={setApiKey}
+          onSavePromptOverride={handleSavePromptOverride}
+          onSelectRun={handleSelectRun}
           onRun={handleRun}
           onMarkRunInterrupted={handleMarkRunInterrupted}
         />
@@ -400,10 +540,12 @@ function App() {
         <ArtifactWorkspace
           artifact={selectedArtifact}
           run={selectedRun}
+          sourceCatalog={sourceTraceCatalog}
           activeView={activeView}
           selectedNodeId={selectedNodeId}
           onActiveViewChange={setActiveView}
           onSelectNode={setSelectedNodeId}
+          onNodePositionsChange={handleGraphNodePositionsChange}
           onExportMarkdown={handleExportMarkdown}
           onExportJson={handleExportJson}
           onCopyJson={handleCopyJson}
