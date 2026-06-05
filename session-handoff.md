@@ -151,6 +151,8 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] Memo section 解析增强后 Vite 构建通过。
 - [x] Ontology prompt 强化（8 个 section 标题编号列表）后 TypeScript 检查通过。
 - [x] Ontology prompt 强化（8 个 section 标题编号列表）后 Vite 构建通过。
+- [x] ContextInputPanel 底部 Selected Source 预览框已删除：移除黑色 `bg-[#20251f] max-h-[160px]` 预览条、Selected Source 标题、700 字符截断预览、空态占位文案以及未引用的局部变量 `selectedSource`。
+- [x] source 选中态视觉仍由 source 列表项的 `isSelected` 边框 + 阴影驱动，删除 Selected Source 预览框未影响选中行为。
 
 ## 已验证
 
@@ -264,6 +266,8 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] 本轮 Memo section 解析增强后 Vite 构建通过。
 - [x] 本轮 Ontology prompt 强化（8 个 section 标题编号列表）后 TypeScript 检查通过。
 - [x] 本轮 Ontology prompt 强化（8 个 section 标题编号列表）后 Vite 构建通过。
+- [x] 本轮删除 Selected Source 预览框后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 未使用变量警告。
+- [x] 本轮删除 Selected Source 预览框后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 863ms。
 
 ## 未验证 / 剩余风险
 
@@ -282,6 +286,7 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [ ] 未验证真实 provider 返回的所有非标准 JSON 变体。
 - [ ] PDF 文本抽取是轻量本地实现，不支持扫描 PDF 或多数压缩文本流。
 - [ ] 未实现 API Key 持久化；若后续需要，必须单独确认并优先使用安全存储方案。
+- [ ] 本轮 Selected Source 预览框删除未跑浏览器端到端验证，需用户本地启动 `npm run tauri dev` 确认左侧栏底部黑色预览条已消失、source 列表选中边框 + 阴影仍正常。
 
 ## 下一步最佳动作
 

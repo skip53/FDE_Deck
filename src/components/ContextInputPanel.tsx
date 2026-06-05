@@ -47,7 +47,6 @@ export function ContextInputPanel({
   onRenameSource,
 }: ContextInputPanelProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const selectedSource = sources.find((source) => source.id === selectedSourceId);
   const canAdd = draftText.trim().length > 0;
   const [titleSaved, setTitleSaved] = useState(false);
   const titleSaveTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -212,17 +211,6 @@ export function ContextInputPanel({
             </div>
           )}
         </section>
-      </div>
-
-      <div className="max-h-[160px] border-t border-[#232821] bg-[#20251f] p-3 text-[#fffaf0]">
-        <p className="text-[11px] font-black uppercase text-[#b2c8b7]">Selected Source</p>
-        {selectedSource ? (
-          <p className="mt-2 line-clamp-5 whitespace-pre-wrap text-xs leading-5 text-[#efe7d7]">
-            {selectedSource.content.slice(0, 700)}
-          </p>
-        ) : (
-          <p className="mt-2 text-xs text-[#aeb5aa]">选择一个 Source 查看文本。</p>
-        )}
       </div>
     </aside>
   );
