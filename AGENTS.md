@@ -97,7 +97,7 @@
 - 不要把未验证功能标记为已验证。
 - 如果需求不明确，先向用户提问。
 - 如果涉及产品需求变更，必须更新 docs/prd.md。
-- 如果涉及重大架构变更，必须更新 docs/archhitecture.md。
+- 如果涉及重大架构变更，必须更新 docs/architecture.md。
 - 每轮开发结束后，必须更新 session-handoff.md。
 - 面向用户的界面文案优先使用中文。
 - 不要为了快速展示而让 Graph、Memo、JSON 分别来自三次模型调用。

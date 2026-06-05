@@ -25,10 +25,15 @@ import type { Artifact, CaseRecord, ModelSettings, Run, Source } from "./types";
 import "./App.css";
 
 const defaultSettings: ModelSettings = {
-  baseUrl: import.meta.env.VITE_OPENAI_BASE_URL ?? "https://api.openai.com",
-  model: import.meta.env.VITE_OPENAI_MODEL ?? "",
+  baseUrl:
+    import.meta.env.VITE_OPENROUTER_BASE_URL ??
+    import.meta.env.VITE_OPENAI_BASE_URL ??
+    "https://openrouter.ai/api/v1",
+  model: import.meta.env.VITE_OPENROUTER_MODEL ?? import.meta.env.VITE_OPENAI_MODEL ?? "",
   temperature: getDefaultMethodCard().modelPolicy.defaultTemperature,
 };
+
+const INTERRUPTED_RUN_ERROR = "Run was interrupted before completion.";
 
 function createDefaultCase(): CaseRecord {
   const createdAt = nowIso();
@@ -40,9 +45,48 @@ function createDefaultCase(): CaseRecord {
   };
 }
 
+function markRunInterrupted(run: Run, finishedAt = nowIso()): Run {
+  const started = Date.parse(run.startedAt);
+
+  return {
+    ...run,
+    status: "error",
+    finishedAt,
+    durationMs: Number.isFinite(started) ? Date.parse(finishedAt) - started : run.durationMs,
+    error: run.error || INTERRUPTED_RUN_ERROR,
+  };
+}
+
+function isTransientInterruptedRun(run: Run) {
+  return (
+    run.status === "running" ||
+    (run.status === "error" &&
+      run.error === INTERRUPTED_RUN_ERROR &&
+      !run.rawOutput &&
+      !run.outputArtifactId)
+  );
+}
+
+function removeTransientRuns(state: StoredWorkspaceState): StoredWorkspaceState {
+  const runs = state.runs.filter((run) => !isTransientInterruptedRun(run));
+  if (runs.length === state.runs.length) return state;
+
+  return {
+    ...state,
+    runs,
+    selectedRunId: runs.some((run) => run.id === state.selectedRunId)
+      ? state.selectedRunId
+      : runs[runs.length - 1]?.id,
+  };
+}
+
+function getPersistableRuns(runs: Run[]) {
+  return runs.filter((run) => run.status !== "running");
+}
+
 function createInitialState(): StoredWorkspaceState {
   const saved = loadWorkspaceState();
-  if (saved) return saved;
+  if (saved) return removeTransientRuns(saved);
 
   return {
     caseRecord: createDefaultCase(),
@@ -84,6 +128,7 @@ function App() {
   const [draftText, setDraftText] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [notice, setNotice] = useState("");
+  const interruptedRunIds = useMemo(() => new Set<string>(), []);
 
   const selectedCard = useMemo(
     () => methodCards.find((card) => card.id === selectedCardId) ?? getDefaultMethodCard(),
@@ -106,14 +151,24 @@ function App() {
   );
 
   useEffect(() => {
+    setRuns((current) => {
+      const cleaned = current.filter((run) => !isTransientInterruptedRun(run));
+      return cleaned.length === current.length ? current : cleaned;
+    });
+  }, []);
+
+  useEffect(() => {
     try {
+      const persistableRuns = getPersistableRuns(runs);
       saveWorkspaceState({
         caseRecord,
         sources,
-        runs,
+        runs: persistableRuns,
         artifacts,
         settings,
-        selectedRunId,
+        selectedRunId: persistableRuns.some((run) => run.id === selectedRunId)
+          ? selectedRunId
+          : undefined,
       });
     } catch (error) {
       setNotice(`Local save failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -228,6 +283,10 @@ function App() {
       apiKey,
     });
 
+    if (interruptedRunIds.has(pendingRun.id)) {
+      return;
+    }
+
     setRuns((current) => replaceRun(current, result.run));
     if (result.artifact) {
       setArtifacts((current) => [...current, result.artifact as Artifact]);
@@ -236,7 +295,16 @@ function App() {
     } else {
       setNotice(result.run.error || "Run failed.");
     }
-  }, [apiKey, caseRecord, selectedCard, settings, sources]);
+  }, [apiKey, caseRecord, interruptedRunIds, selectedCard, settings, sources]);
+
+  const handleMarkRunInterrupted = useCallback(() => {
+    if (!selectedRun || selectedRun.status !== "running") return;
+
+    interruptedRunIds.add(selectedRun.id);
+    const interruptedRun = markRunInterrupted(selectedRun);
+    setRuns((current) => replaceRun(current, interruptedRun));
+    setNotice("Run marked as interrupted. You can start a new card run.");
+  }, [interruptedRunIds, selectedRun]);
 
   const handleExportMarkdown = useCallback(() => {
     if (!selectedArtifact) return;
@@ -326,6 +394,7 @@ function App() {
           onSettingsChange={setSettings}
           onApiKeyChange={setApiKey}
           onRun={handleRun}
+          onMarkRunInterrupted={handleMarkRunInterrupted}
         />
 
         <ArtifactWorkspace

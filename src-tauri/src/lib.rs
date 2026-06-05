@@ -16,6 +16,7 @@ struct ChatCompletionRequest {
     messages: Vec<ChatMessage>,
     temperature: Option<f32>,
     max_tokens: Option<u32>,
+    response_format: Option<Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -26,14 +27,30 @@ struct UpstreamChatRequest<'a> {
     temperature: Option<f32>,
     #[serde(rename = "max_tokens", skip_serializing_if = "Option::is_none")]
     max_tokens: Option<u32>,
+    #[serde(rename = "response_format", skip_serializing_if = "Option::is_none")]
+    response_format: Option<&'a Value>,
 }
 
 #[derive(Debug, Deserialize)]
 struct UpstreamChatChoice {
-    index: u32,
-    message: ChatMessage,
+    index: Option<u32>,
+    message: Option<UpstreamChatMessage>,
     #[serde(rename = "finish_reason")]
     finish_reason: Option<String>,
+    error: Option<UpstreamChoiceError>,
+}
+
+#[derive(Debug, Deserialize)]
+struct UpstreamChatMessage {
+    role: Option<String>,
+    content: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct UpstreamChoiceError {
+    code: Option<Value>,
+    message: Option<String>,
+    metadata: Option<Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -82,6 +99,47 @@ fn build_chat_completions_endpoint(base_url: &str) -> String {
     format!("{base_url}/v1/chat/completions")
 }
 
+fn is_openrouter_endpoint(endpoint: &str) -> bool {
+    endpoint.starts_with("https://openrouter.ai/") || endpoint.starts_with("http://openrouter.ai/")
+}
+
+fn summarize_choice_error(index: u32, error: &UpstreamChoiceError) -> String {
+    let code = error
+        .code
+        .as_ref()
+        .map(Value::to_string)
+        .unwrap_or_else(|| "unknown".to_string());
+    let message = error
+        .message
+        .as_deref()
+        .unwrap_or("No upstream choice error message.");
+
+    match &error.metadata {
+        Some(metadata) => format!("choice {index} error {code}: {message}; metadata: {metadata}"),
+        None => format!("choice {index} error {code}: {message}"),
+    }
+}
+
+fn summarize_provider_error(status: reqwest::StatusCode, endpoint: &str, body: &str) -> String {
+    let parsed = serde_json::from_str::<Value>(body).ok();
+    let summary = parsed
+        .as_ref()
+        .and_then(|value| value.get("error"))
+        .and_then(|error| {
+            let message = error.get("message").and_then(Value::as_str);
+            let code = error.get("code").map(Value::to_string);
+
+            match (code, message) {
+                (Some(code), Some(message)) => Some(format!("error {code}: {message}")),
+                (None, Some(message)) => Some(message.to_string()),
+                _ => None,
+            }
+        })
+        .unwrap_or_else(|| body.to_string());
+
+    format!("Model provider returned {status} while calling {endpoint}: {summary}")
+}
+
 #[tauri::command]
 async fn chat_completion(request: ChatCompletionRequest) -> Result<ChatCompletionResponse, String> {
     let base_url = request.base_url.trim().trim_end_matches('/');
@@ -110,15 +168,26 @@ async fn chat_completion(request: ChatCompletionRequest) -> Result<ChatCompletio
         messages: &request.messages,
         temperature: request.temperature,
         max_tokens: request.max_tokens,
+        response_format: request.response_format.as_ref(),
     };
 
-    let response = reqwest::Client::new()
+    let client = reqwest::Client::new();
+    let mut request_builder = client
         .post(&endpoint)
         .bearer_auth(api_key)
-        .json(&upstream_request)
+        .header("User-Agent", "Pixel-Knowledge-Lab/0.1")
+        .json(&upstream_request);
+
+    if is_openrouter_endpoint(&endpoint) {
+        request_builder = request_builder
+            .header("HTTP-Referer", "https://pixel-knowledge-lab.local")
+            .header("X-OpenRouter-Title", "Pixel Knowledge Lab");
+    }
+
+    let response = request_builder
         .send()
         .await
-        .map_err(|err| format!("Failed to reach model provider: {err}"))?;
+        .map_err(|err| format!("Failed to reach model provider at {endpoint}: {err}"))?;
 
     let status = response.status();
     let body = response
@@ -127,28 +196,81 @@ async fn chat_completion(request: ChatCompletionRequest) -> Result<ChatCompletio
         .map_err(|err| format!("Failed to read model response: {err}"))?;
 
     if !status.is_success() {
-        return Err(format!(
-            "Model provider returned {status} while calling {endpoint}: {body}"
-        ));
+        return Err(summarize_provider_error(status, &endpoint, &body));
     }
 
     let upstream = serde_json::from_str::<UpstreamChatCompletionResponse>(&body)
         .map_err(|err| format!("Failed to parse model response: {err}"))?;
 
+    let mut choices = Vec::new();
+    for choice in upstream.choices {
+        let index = choice.index.unwrap_or(0);
+        let role = choice
+            .message
+            .as_ref()
+            .and_then(|message| message.role.clone())
+            .unwrap_or_else(|| "assistant".to_string());
+        let content = choice.message.and_then(|message| message.content);
+
+        if content.as_deref().unwrap_or("").trim().is_empty() {
+            if let Some(error) = choice.error.as_ref() {
+                return Err(summarize_choice_error(index, error));
+            }
+        }
+
+        choices.push(ChatChoice {
+            index,
+            message: ChatMessage {
+                role,
+                content: content.unwrap_or_default(),
+            },
+            finish_reason: choice.finish_reason,
+        });
+    }
+
     Ok(ChatCompletionResponse {
         id: upstream.id,
         model: upstream.model,
-        choices: upstream
-            .choices
-            .into_iter()
-            .map(|choice| ChatChoice {
-                index: choice.index,
-                message: choice.message,
-                finish_reason: choice.finish_reason,
-            })
-            .collect(),
+        choices,
         usage: upstream.usage,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_chat_completions_endpoint;
+
+    #[test]
+    fn builds_openrouter_endpoints() {
+        assert_eq!(
+            build_chat_completions_endpoint("https://openrouter.ai"),
+            "https://openrouter.ai/api/v1/chat/completions"
+        );
+        assert_eq!(
+            build_chat_completions_endpoint("https://openrouter.ai/api"),
+            "https://openrouter.ai/api/v1/chat/completions"
+        );
+        assert_eq!(
+            build_chat_completions_endpoint("https://openrouter.ai/api/v1"),
+            "https://openrouter.ai/api/v1/chat/completions"
+        );
+        assert_eq!(
+            build_chat_completions_endpoint("https://openrouter.ai/api/v1/chat/completions"),
+            "https://openrouter.ai/api/v1/chat/completions"
+        );
+    }
+
+    #[test]
+    fn builds_generic_openai_compatible_endpoints() {
+        assert_eq!(
+            build_chat_completions_endpoint("https://api.openai.com"),
+            "https://api.openai.com/v1/chat/completions"
+        );
+        assert_eq!(
+            build_chat_completions_endpoint("https://api.openai.com/v1"),
+            "https://api.openai.com/v1/chat/completions"
+        );
+    }
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

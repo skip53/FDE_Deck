@@ -14,6 +14,7 @@ interface MethodCartridgeRackProps {
   onSettingsChange: (settings: ModelSettings) => void;
   onApiKeyChange: (value: string) => void;
   onRun: () => void;
+  onMarkRunInterrupted: () => void;
 }
 
 function statusLabel(status: RunStatus, durationMs?: number) {
@@ -37,6 +38,7 @@ export function MethodCartridgeRack({
   onSettingsChange,
   onApiKeyChange,
   onRun,
+  onMarkRunInterrupted,
 }: MethodCartridgeRackProps) {
   const canRun = !validationMessage && runStatus !== "running";
 
@@ -72,8 +74,12 @@ export function MethodCartridgeRack({
             onChange={(event) =>
               onSettingsChange({ ...settings, model: event.currentTarget.value })
             }
+            placeholder="openai/gpt-5.2"
             spellCheck={false}
           />
+          <span className="mt-1 block text-[10px] font-bold text-[#aeb5aa]">
+            OpenRouter models usually include a provider prefix, e.g. openai/...
+          </span>
         </label>
         <label className="mt-3 block">
           <span className="text-[11px] font-bold uppercase text-[#b2c8b7]">API Key · Session</span>
@@ -170,6 +176,15 @@ export function MethodCartridgeRack({
         </button>
         {validationMessage ? (
           <p className="mt-3 text-xs leading-5 text-[#ffd29c]">{validationMessage}</p>
+        ) : null}
+        {runStatus === "running" ? (
+          <button
+            className="mt-3 w-full border border-[#7d8779] px-3 py-2 text-xs font-black uppercase text-[#e4ddcf] transition hover:border-[#fffaf0] hover:text-[#fffaf0]"
+            onClick={onMarkRunInterrupted}
+            type="button"
+          >
+            Mark Interrupted
+          </button>
         ) : null}
       </div>
     </aside>

@@ -102,13 +102,18 @@ Prop 或 Table 未来使用 claims / evidence / openQuestions。
 
 前端通过 `src/lib/ai/openaiCompatible.ts` 调用 Tauri command。
 
+前端在调用前需要检测 Tauri IPC 是否存在；普通 `npm run dev` 浏览器页面没有 `window.__TAURI_INTERNALS__.invoke`，不能执行模型调用，必须用 `npm run tauri dev` 进入桌面壳。
+
 Tauri Rust 层负责：
 
 - 校验 Base URL、API Key、Model、Messages。
 - 拼接 `/v1/chat/completions`。
+- 对 OpenRouter 额外兼容 `https://openrouter.ai`、`https://openrouter.ai/api`、`https://openrouter.ai/api/v1` 和完整 chat completions endpoint。
+- OpenRouter 请求附带应用标识 headers：`HTTP-Referer`、`X-OpenRouter-Title`。
 - 向 OpenAI-compatible provider 发起请求。
 - 将 choices、model、usage 返回给前端。
-- 将错误转成可显示的字符串。
+- 容忍 OpenRouter 这类 provider 的 `message.content: null` 和 choice-level error。
+- 将 HTTP 错误、provider error 和 choice error 转成可显示的字符串。
 
 前端不直接调用远程模型接口。
 

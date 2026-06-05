@@ -75,8 +75,9 @@ function buildOntologyUserPrompt(sources: Source[], caseRecord: CaseRecord) {
     "",
     "Analyze the following sources with the Ontology Card v0.1 contract.",
     "Extract objects, concepts, relations, assumptions, evidence, open questions, and conclusions.",
-    "Keep labels concise. Prefer 8 to 16 graph nodes unless the source is tiny. Use the provided sourceId values in sourceRefs whenever possible.",
-    "Return JSON only. Do not include markdown fences, comments, prose, or trailing commas.",
+    "Keep the object compact. Prefer 6 to 10 graph nodes unless the source clearly needs more. Keep memo sections short and avoid long quotes.",
+    "Use the provided sourceId values in sourceRefs whenever possible.",
+    "Return one valid JSON object only. Do not include markdown fences, comments, prose, or trailing commas.",
     "",
     "Required JSON schema:",
     ontologyOutputSchema,
@@ -111,12 +112,12 @@ export const methodCards: MethodCard[] = [
     outputSchema: ontologyOutputSchema,
     promptChain: {
       system:
-        "You are Ontology Card v0.1 inside Pixel Knowledge Lab / Playground. You convert messy user context into one valid Universal Knowledge Object. Return JSON only, matching the requested schema. Never return markdown, apologies, or explanatory prose.",
+        "You are Ontology Card v0.1 inside Pixel Knowledge Lab / Playground. You convert messy user context into one compact, valid Universal Knowledge Object. Return JSON only, matching the requested schema. Never return markdown, apologies, explanatory prose, or trailing commas.",
       buildUserPrompt: buildOntologyUserPrompt,
     },
     modelPolicy: {
       defaultTemperature: 0.2,
-      recommendedMaxTokens: 3200,
+      recommendedMaxTokens: 6000,
     },
     viewMapping: ["Graph", "Memo", "JSON", "Node Inspector"],
   },

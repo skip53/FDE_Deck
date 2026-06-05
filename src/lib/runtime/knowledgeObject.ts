@@ -208,13 +208,26 @@ export function stripJsonEnvelope(raw: string) {
   return trimmed;
 }
 
+function buildParseErrorPreview(jsonText: string) {
+  const compact = jsonText.replace(/\s+/g, " ").trim();
+  if (!compact) return "(empty output)";
+  return compact.length > 700 ? `${compact.slice(0, 700)}...` : compact;
+}
+
 export function parseKnowledgeJson(raw: string) {
   const jsonText = stripJsonEnvelope(raw);
   try {
     return JSON.parse(jsonText) as unknown;
   } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const trimmed = jsonText.trim();
+    const truncationHint =
+      trimmed && !trimmed.endsWith("}")
+        ? " The output appears truncated because it does not end with a closing object brace."
+        : "";
+
     throw new Error(
-      `JSON parsing failed: ${error instanceof Error ? error.message : String(error)}`,
+      `JSON parsing failed: ${reason}.${truncationHint} The model returned invalid JSON. Raw output preview: ${buildParseErrorPreview(jsonText)}`,
     );
   }
 }

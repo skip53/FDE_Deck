@@ -1,4 +1,8 @@
-import { createChatCompletion, getFirstAssistantText } from "../ai/openaiCompatible";
+import {
+  createChatCompletion,
+  getFirstAssistantChoice,
+  isTauriRuntimeAvailable,
+} from "../ai/openaiCompatible";
 import { buildMemoMarkdown } from "../export/exporters";
 import { createId, nowIso } from "../id";
 import { normalizeKnowledgeObject, parseKnowledgeJson } from "./knowledgeObject";
@@ -35,6 +39,9 @@ export function validateRunInputs(
   if (!settings.baseUrl.trim()) return "Base URL is required.";
   if (!settings.model.trim()) return "Model is required.";
   if (!apiKey.trim()) return "API Key is required for a real model call.";
+  if (!isTauriRuntimeAvailable()) {
+    return "Tauri IPC is unavailable. Start the desktop app with `npm run tauri dev`; plain browser dev sessions cannot run model calls.";
+  }
   if (settings.temperature < 0 || settings.temperature > 2) {
     return "Temperature must be between 0 and 2.";
   }
@@ -82,6 +89,7 @@ export async function executeMethodCard({
   apiKey,
 }: ExecuteRunArgs): Promise<{ run: Run; artifact?: Artifact }> {
   const started = Date.parse(run.startedAt);
+  let rawOutputForError: string | undefined;
 
   try {
     const validationError = validateRunInputs(card, sources, settings, apiKey);
@@ -94,6 +102,7 @@ export async function executeMethodCard({
       model: settings.model.trim(),
       temperature: settings.temperature,
       maxTokens: settings.maxTokens || card.modelPolicy.recommendedMaxTokens,
+      responseFormat: { type: "json_object" },
       messages: [
         {
           role: "system",
@@ -106,8 +115,17 @@ export async function executeMethodCard({
       ],
     });
 
-    const rawOutput = getFirstAssistantText(response);
     if (!response.choices.length) throw new Error("Model returned no choices.");
+    const assistantChoice = getFirstAssistantChoice(response);
+    const rawOutput = assistantChoice?.message.content;
+    rawOutputForError = rawOutput;
+
+    if (assistantChoice?.finishReason === "length") {
+      throw new Error(
+        "Model output was truncated before valid JSON completed. Increase Max Tokens, use a model with a larger output budget, or reduce Source length.",
+      );
+    }
+
     if (!rawOutput?.trim()) throw new Error("Model returned an empty assistant message.");
 
     const parsed = parseKnowledgeJson(rawOutput);
@@ -157,6 +175,7 @@ export async function executeMethodCard({
         finishedAt,
         durationMs: Number.isFinite(started) ? Date.parse(finishedAt) - started : undefined,
         error: error instanceof Error ? error.message : String(error),
+        rawOutput: rawOutputForError,
       },
     };
   }
