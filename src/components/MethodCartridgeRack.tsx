@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MethodCard, Run, RunStatus } from "../types";
+import { useTranslator } from "../lib/i18n";
 
 interface MethodCartridgeRackProps {
   cards: MethodCard[];
@@ -11,19 +12,14 @@ interface MethodCartridgeRackProps {
   runStatus: RunStatus;
   durationMs?: number;
   validationMessage: string;
+  requestedDetailCardId?: string;
   onSelectCard: (cardId: string) => void;
   onSavePromptOverride: (cardId: string, system: string, userTemplate: string) => boolean;
   onSelectRun: (runId: string) => void;
   onRun: () => void;
   onMarkRunInterrupted: () => void;
   onReorderCards: (fromIndex: number, toIndex: number) => void;
-}
-
-function statusLabel(status: RunStatus, durationMs?: number) {
-  if (status === "running") return "Running";
-  if (status === "success") return durationMs ? `Success · ${Math.round(durationMs / 1000)}s` : "Success";
-  if (status === "error") return "Failed";
-  return "Idle";
+  onPromptDetailHandled?: () => void;
 }
 
 function formatUpdatedAt(value?: string) {
@@ -61,13 +57,16 @@ export function MethodCartridgeRack({
   runStatus,
   durationMs,
   validationMessage,
+  requestedDetailCardId,
   onSelectCard,
   onSavePromptOverride,
   onSelectRun,
   onRun,
   onMarkRunInterrupted,
   onReorderCards,
+  onPromptDetailHandled,
 }: MethodCartridgeRackProps) {
+  const t = useTranslator();
   const canRun = !validationMessage && runStatus !== "running";
   const sortedRuns = useMemo(
     () =>
@@ -94,6 +93,19 @@ export function MethodCartridgeRack({
     () => cards.find((card) => card.id === detailCardId),
     [cards, detailCardId],
   );
+
+  // External request to open a specific card's prompt detail (from Settings)
+  useEffect(() => {
+    if (!requestedDetailCardId) return;
+    const target = cards.find((card) => card.id === requestedDetailCardId);
+    if (target) {
+      setDetailCardId(target.id);
+      setIsEditingPrompt(false);
+      setDraftSystem(target.promptChain?.system ?? "");
+      setDraftUserTemplate(target.promptChain?.userTemplate ?? "");
+    }
+    onPromptDetailHandled?.();
+  }, [requestedDetailCardId, cards, onPromptDetailHandled]);
 
   useEffect(() => {
     if (!detailCard || isEditingPrompt) return;
@@ -189,17 +201,30 @@ export function MethodCartridgeRack({
     }, 0);
   }
 
+  const statusLabelText =
+    runStatus === "running"
+      ? t("rack.status.running")
+      : runStatus === "success"
+        ? durationMs
+          ? t("rack.status.success", { seconds: Math.round(durationMs / 1000) })
+          : t("rack.status.success", { seconds: 0 })
+        : runStatus === "error"
+          ? t("rack.status.error")
+          : t("rack.status.idle");
+
   return (
     <aside className="flex min-h-0 flex-col border-r border-[#232821] bg-[#20251f] text-[#fffaf0]">
       <div className="border-b border-[#41483f] p-4">
-        <p className="text-[11px] font-black uppercase text-[#b2c8b7]">Method Cartridge Rack</p>
-        <h2 className="mt-2 text-2xl font-black leading-none">Pixel Knowledge Lab</h2>
+        <p className="text-[11px] font-black uppercase text-[#b2c8b7]">{t("rack.title")}</p>
+        <h2 className="mt-2 text-2xl font-black leading-none">{t("rack.appName")}</h2>
       </div>
 
       <section className="scrollbar-hide min-h-0 flex-1 overflow-auto p-4">
         <div className="mb-2 flex items-center justify-between">
-          <p className="text-[11px] font-black uppercase text-[#b2c8b7]">Cards</p>
-          <span className="text-[11px] font-bold uppercase text-[#aeb5aa]">{sourcesCount} sources</span>
+          <p className="text-[11px] font-black uppercase text-[#b2c8b7]">{t("rack.cards")}</p>
+          <span className="text-[11px] font-bold uppercase text-[#aeb5aa]">
+            {t("rack.sourcesCount", { count: sourcesCount })}
+          </span>
         </div>
         <div className="space-y-2">
           {cards.map((card, index) => {
@@ -246,7 +271,11 @@ export function MethodCartridgeRack({
                 type="button"
               >
                 <span className="flex items-center justify-between gap-2 text-[10px] font-black uppercase">
-                  <span>{card.status === "available" ? "Runnable" : "Coming Soon"}</span>
+                  <span>
+                    {card.status === "available"
+                      ? t("settings.cardStatusAvailable")
+                      : t("settings.cardStatusComingSoon")}
+                  </span>
                   {card.promptOverride ? <span>Local</span> : null}
                 </span>
                 <span className="mt-1 block text-base font-black">{card.shortName}</span>
@@ -265,7 +294,9 @@ export function MethodCartridgeRack({
             </p>
           ) : null}
           <div className="mt-3">
-            <p className="text-[10px] font-black uppercase text-[#b2c8b7]">Input Contract</p>
+            <p className="text-[10px] font-black uppercase text-[#b2c8b7]">
+              {t("rack.inputContract")}
+            </p>
             <ul className="mt-1 space-y-1 text-xs leading-5 text-[#e4ddcf]">
               {selectedCard.inputContract.map((item) => (
                 <li key={item}>- {item}</li>
@@ -273,20 +304,24 @@ export function MethodCartridgeRack({
             </ul>
           </div>
           <div className="mt-3">
-            <p className="text-[10px] font-black uppercase text-[#b2c8b7]">Output Views</p>
+            <p className="text-[10px] font-black uppercase text-[#b2c8b7]">
+              {t("rack.outputViews")}
+            </p>
             <p className="mt-1 text-xs text-[#e4ddcf]">{selectedCard.viewMapping.join(" / ")}</p>
           </div>
         </article>
 
         <section className="mt-4 border border-[#596258] bg-[#141814] p-3">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] font-black uppercase text-[#b2c8b7]">Run History</p>
+            <p className="text-[11px] font-black uppercase text-[#b2c8b7]">
+              {t("rack.runHistory")}
+            </p>
             <span className="text-[10px] font-bold uppercase text-[#aeb5aa]">
-              {runs.length} saved
+              {t("rack.runHistorySaved", { count: runs.length })}
             </span>
           </div>
           {sortedRuns.length === 0 ? (
-            <p className="mt-2 text-xs leading-5 text-[#aeb5aa]">No saved Runs yet.</p>
+            <p className="mt-2 text-xs leading-5 text-[#aeb5aa]">{t("rack.runHistoryEmpty")}</p>
           ) : (
             <div className="mt-2 max-h-44 space-y-2 overflow-auto pr-1">
               {sortedRuns.map((run) => {
@@ -327,7 +362,7 @@ export function MethodCartridgeRack({
       <div className="border-t border-[#41483f] p-4">
         <div className="mb-3 flex items-center justify-between">
           <span className="text-[11px] font-black uppercase text-[#b2c8b7]">
-            {statusLabel(runStatus, durationMs)}
+            {statusLabelText}
           </span>
           <span className="text-[11px] font-bold text-[#aeb5aa]">{selectedCard.version}</span>
         </div>
@@ -337,7 +372,7 @@ export function MethodCartridgeRack({
           onClick={onRun}
           type="button"
         >
-          {runStatus === "running" ? "Running" : "Run Card"}
+          {runStatus === "running" ? t("rack.runningButton") : t("rack.runButton")}
         </button>
         {validationMessage ? (
           <p className="mt-3 text-xs leading-5 text-[#ffd29c]">{validationMessage}</p>
@@ -348,7 +383,7 @@ export function MethodCartridgeRack({
             onClick={onMarkRunInterrupted}
             type="button"
           >
-            Mark Interrupted
+            {t("app.notice.markInterruptedAction")}
           </button>
         ) : null}
       </div>
@@ -357,16 +392,22 @@ export function MethodCartridgeRack({
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(32,37,31,0.58)] p-5 text-[#20251f]">
           <section className="grid max-h-[88vh] w-[min(980px,calc(100vw-40px))] grid-cols-[280px_minmax(0,1fr)] overflow-hidden border border-[#232821] bg-[#fffaf0] shadow-[8px_8px_0_#232821]">
             <aside className="border-r border-[#232821] bg-[#f5efe2] p-4">
-              <p className="text-[11px] font-black uppercase text-[#6f5f35]">Prompt Detail</p>
+              <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+                {t("rack.promptDetailTitle")}
+              </p>
               <h3 className="mt-2 text-2xl font-black leading-tight">{detailCard.name}</h3>
               <p className="mt-3 text-sm leading-6">{detailCard.purpose}</p>
               <div className="mt-4 space-y-3 text-xs leading-5">
                 <div>
-                  <p className="text-[10px] font-black uppercase text-[#6f5f35]">Version</p>
+                  <p className="text-[10px] font-black uppercase text-[#6f5f35]">
+                    {t("rack.promptDetailVersion")}
+                  </p>
                   <p className="mt-1 font-bold">{detailCard.version}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-black uppercase text-[#6f5f35]">Model Policy</p>
+                  <p className="text-[10px] font-black uppercase text-[#6f5f35]">
+                    {t("rack.promptDetailModelPolicy")}
+                  </p>
                   <p className="mt-1 font-bold">
                     Temp {detailCard.modelPolicy.defaultTemperature}
                     {detailCard.modelPolicy.recommendedMaxTokens
@@ -375,7 +416,9 @@ export function MethodCartridgeRack({
                   </p>
                 </div>
                 <div>
-                  <p className="text-[10px] font-black uppercase text-[#6f5f35]">Input Contract</p>
+                  <p className="text-[10px] font-black uppercase text-[#6f5f35]">
+                    {t("rack.promptDetailInputContract")}
+                  </p>
                   <ul className="mt-1 space-y-1">
                     {detailCard.inputContract.map((item) => (
                       <li key={item}>- {item}</li>
@@ -383,7 +426,9 @@ export function MethodCartridgeRack({
                   </ul>
                 </div>
                 <div>
-                  <p className="text-[10px] font-black uppercase text-[#6f5f35]">Process Steps</p>
+                  <p className="text-[10px] font-black uppercase text-[#6f5f35]">
+                    {t("rack.promptDetailProcessSteps")}
+                  </p>
                   <ol className="mt-1 space-y-1">
                     {detailCard.processSteps.map((item, index) => (
                       <li key={item}>
@@ -395,7 +440,7 @@ export function MethodCartridgeRack({
                 {detailCard.promptOverride ? (
                   <div className="border border-[#c49a32] bg-[#fffaf0] p-2">
                     <p className="text-[10px] font-black uppercase text-[#6f5f35]">
-                      Local Override
+                      {t("rack.promptDetailLocalOverride")}
                     </p>
                     <p className="mt-1 font-bold">{formatUpdatedAt(detailCard.promptOverride.updatedAt)}</p>
                   </div>
@@ -406,7 +451,7 @@ export function MethodCartridgeRack({
             <div className="flex min-h-0 flex-col">
               <header className="flex h-[58px] items-center justify-between border-b border-[#232821] px-4">
                 <p className="text-[11px] font-black uppercase text-[#6f5f35]">
-                  Contract / Prompt
+                  {t("rack.promptDetailContract")}
                 </p>
                 <button
                   className="border border-[#232821] bg-[#f5efe2] px-3 py-2 text-xs font-black uppercase"
@@ -416,13 +461,15 @@ export function MethodCartridgeRack({
                   }}
                   type="button"
                 >
-                  关闭
+                  {t("settings.close")}
                 </button>
               </header>
 
               <div className="min-h-0 flex-1 overflow-auto p-4">
                 <section>
-                  <p className="text-[11px] font-black uppercase text-[#6f5f35]">System Prompt</p>
+                  <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+                    {t("rack.promptDetailSystem")}
+                  </p>
                   {isEditingPrompt ? (
                     <textarea
                       className="mt-2 h-36 w-full resize-none border border-[#232821] bg-[#fffaf0] p-3 font-mono text-xs leading-5 outline-none focus:border-[#c49a32]"
@@ -432,14 +479,14 @@ export function MethodCartridgeRack({
                     />
                   ) : (
                     <pre className="mt-2 max-h-44 overflow-auto whitespace-pre-wrap border border-[#d1c7b5] bg-[#f5efe2] p-3 font-mono text-xs leading-5">
-                      {detailCard.promptChain?.system || "No system prompt for this card."}
+                      {detailCard.promptChain?.system || t("rack.promptDetailNoSystem")}
                     </pre>
                   )}
                 </section>
 
                 <section className="mt-4">
                   <p className="text-[11px] font-black uppercase text-[#6f5f35]">
-                    User Prompt Template
+                    {t("rack.promptDetailUser")}
                   </p>
                   {isEditingPrompt ? (
                     <textarea
@@ -450,13 +497,15 @@ export function MethodCartridgeRack({
                     />
                   ) : (
                     <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap border border-[#d1c7b5] bg-[#f5efe2] p-3 font-mono text-xs leading-5">
-                      {detailCard.promptChain?.userTemplate || "No user prompt template for this card."}
+                      {detailCard.promptChain?.userTemplate || t("rack.promptDetailNoUser")}
                     </pre>
                   )}
                 </section>
 
                 <section className="mt-4">
-                  <p className="text-[11px] font-black uppercase text-[#6f5f35]">Output Schema</p>
+                  <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+                    {t("rack.promptDetailSchema")}
+                  </p>
                   <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap border border-[#d1c7b5] bg-[#f5efe2] p-3 font-mono text-xs leading-5">
                     {detailCard.outputSchema}
                   </pre>
@@ -471,24 +520,24 @@ export function MethodCartridgeRack({
                       onClick={cancelPromptEditing}
                       type="button"
                     >
-                      取消
+                      {t("rack.promptDetailCancel")}
                     </button>
                     <button
                       className="border border-[#232821] bg-[#c49a32] px-4 py-2 text-xs font-black uppercase shadow-[3px_3px_0_#232821]"
                       onClick={savePromptOverride}
                       type="button"
                     >
-                      保存
+                      {t("rack.promptDetailSave")}
                     </button>
                   </>
                 ) : (
                   <button
                     className="border border-[#232821] bg-[#c49a32] px-4 py-2 text-xs font-black uppercase shadow-[3px_3px_0_#232821] disabled:cursor-not-allowed disabled:bg-[#d1c7b5] disabled:shadow-none"
-                    disabled={!detailCard.promptChain || detailCard.id !== "ontology_v0_1"}
+                    disabled={!detailCard.promptChain}
                     onClick={startPromptEditing}
                     type="button"
                   >
-                    编辑修改
+                    {t("rack.promptDetailEdit")}
                   </button>
                 )}
               </footer>

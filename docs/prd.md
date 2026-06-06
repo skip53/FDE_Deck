@@ -102,8 +102,7 @@ Playground 是一个方法论运行台。
 中间卡带区需要支持：
 
 - 展示内置方法论卡片。
-- Ontology Card 默认可运行。
-- Tractatus、FDE、Product Analysis、AI Coding Spec 可先展示为 Coming Soon。
+- 第一版 5 张 Method Card（Ontology / Tractatus / FDE / Product Analysis / AI Coding Spec）均默认 `available`，可在 BYOK + 合法 Source / API Key 条件下 Run。
 - 单击卡片后选中该卡片，并通过背景色、边框或阴影变化明确展示选中状态。
 - 单击卡片后查看用途、输入要求、输出形式。
 - 双击卡片后打开该 Method Card 的 Prompt Detail 面板。
@@ -112,7 +111,7 @@ Playground 是一个方法论运行台。
 - 用户点击 `编辑修改` 后，可以编辑当前卡片的内置提示词内容。
 - 用户编辑后点击 `保存`，保存后的提示词成为该卡片后续运行使用的当前版本。
 - 保存后用户可以重新选中该卡片并点击 Run，用更新后的提示词重新执行。
-- 第一版优先支持 Ontology Card 的提示词编辑。
+- 5 张 `available` Method Card 全部支持本地 prompt override 保存（不再限制为 Ontology）。
 - Prompt Detail 面板只展示卡片定义和 prompt 模板，不展示 API Token 等敏感运行配置。
 - 中间卡片栏不再放置 Base URL、Model、API Token、Temperature、Max Tokens 等模型配置。
 - 点击 Run 执行当前卡片。
@@ -143,6 +142,63 @@ Ontology Card 是第一版核心卡片。
 - memo.sections
 
 Ontology Card 的输出必须能被 Graph View 和 Memo View 同时使用。
+
+## Tractatus Card
+
+Tractatus Card 把密集论证 / 论文 / 研究笔记拆成原子 terms、命题、真值条件、scope 边界与澄清问题。
+
+模型化约定：
+
+- atomic terms → `type: "concept"` 节点
+- 命题 / 推理 → `derives` / `supports` / `refutes` 边
+- 真值条件 / 推理规则 → `claims[type=rule]`
+- 边界 / 反例 → `openQuestions` 或 `claims[type=assumption]`
+
+Memo 8 段中文标题：背景 / 核心命题 / 论证链 / 真值条件 / 关键假设 / 反例与边界 / 开放问题 / 下一步追问。
+
+## FDE Card
+
+FDE Card 把客户情境 / 部署笔记 / 产品约束翻译为可部署对象、工作流、集成点、风险、价值路径与执行动作。
+
+模型化约定：
+
+- 工作流 / 流程节点 → `type: "event"` / `"rule"`
+- 系统 / 服务 / 数据 → `entity` / `concept` 节点
+- 边 → `depends_on` / `causes` / `constrains`
+- 价值路径 → `claims[type=conclusion]`
+- 风险 / 失败模式 → `claims[type=assumption]` + `openQuestions`
+
+Memo 8 段中文标题：背景 / 客户情境 / 部署对象 / 工作流 / 集成与依赖 / 风险与失败模式 / 价值路径 / 下一步推进。
+
+## Product Analysis Card
+
+Product Analysis Card 把产品想法 / 市场信号 / feature request 拆成目标用户、jobs-to-be-done、痛点、方案赌注、风险、成功指标与下一步决策。
+
+模型化约定：
+
+- users / jobs / pains → `entity` / `assumption` 节点
+- solution bets → `concept` 节点 + `claims[type=assumption]`
+- 边 → `supports` / `derives` / `relates_to`
+- success metrics → `claims[type=fact]` 或 `evidence[].quote`
+- 风险 / 不做项 / 权衡 → `openQuestions` 或 `claims[type=assumption]`
+
+Memo 8 段中文标题：背景 / 用户与场景 / 痛点与机会 / 方案赌注 / 风险与不做项 / 成功指标 / 权衡与替代 / 下一步决策。
+
+## AI Coding Spec Card
+
+AI Coding Spec Card 把软件想法 / PRD / UI 草图 / 代码笔记 / 任务简报打包为 AI 编码任务包：scope 边界、数据模型、组件 / 模块图、运行时风险、验证计划。
+
+模型化约定：
+
+- scope / data model → `concept` / `rule` 节点
+- components / modules → `entity` 节点
+- 边 → `contains` / `depends_on`
+- 运行时风险 → `claims[type=assumption]` + `openQuestions`
+- verification plan → `evidence[].note`
+
+Memo 8 段中文标题：背景 / 范围与不做项 / 数据模型 / 组件与接口 / 运行时风险 / 验证计划 / 边界与依赖 / 下一步任务切片。
+
+> 5 张 Method Card 共用同一个 `Universal Knowledge Object` 输出 schema。方法论差异通过 systemPrompt / userPromptTemplate / viewMapping 体现，输出层不分裂。
 
 Ontology Card 需要强化 Memo 输出质量：
 
@@ -186,10 +242,12 @@ Prop View 第一版只做轻量表格查看，不做完整命题编辑、筛选�
 - 界面语言
 - 版本信息
 
+四个区域以左侧 vertical tab 切换：模型与执行 / 卡片管理 / 界面语言 / 版本信息。点击对应 tab 切换右侧详情面板。
+
 模型与执行需要支持：
 
 - 执行模式
-- Provider
+- Provider 预设（OpenRouter / OpenAI Compatible / Custom）
 - Base URL
 - Model
 - API Token
@@ -199,29 +257,30 @@ Prop View 第一版只做轻量表格查看，不做完整命题编辑、筛选�
 执行模式包括：
 
 - BYOK：用户输入自己的 OpenAI-compatible / OpenRouter API 配置，第一版真实可运行。
-- 本机 CLI：第一版只展示为 Coming Soon，不执行真实 CLI。
+- 本机 CLI：第一版只展示为 Coming Soon，不执行真实 CLI。选中本机 CLI 后，所有 Provider / Base URL / Model / API Token / Temperature / Max Tokens 字段 disabled，并显示 Coming Soon 提示。`Run` 按钮在 CLI 模式下也会被 `validateRunInputs` 拒绝并提示「请在 Settings 中切换到 BYOK」。
 
 卡片管理需要支持：
 
 - 查看 Method Card 列表。
-- 查看卡片 Prompt Detail。
-- 编辑并保存 Method Card prompt override。
-- 第一版优先支持 Ontology Card 的 prompt 编辑。
+- 查看卡片版本、状态、是否已应用本地 override。
+- 点击 `打开 Prompt Detail` 在中间栏打开对应 Method Card 的 Prompt Detail（App.tsx 持有 `requestedPromptDetailCardId` 状态作为外部入口）。
+- 编辑并保存 Method Card prompt override（继续由 Method Cartridge Rack 内部 prompt detail 面板处理）。
+- 5 张 `available` Method Card（Ontology / Tractatus / FDE / Product Analysis / AI Coding Spec）全部支持本地 prompt override 保存。
 
 界面语言需要支持：
 
-- 中文
-- 英文
-- 日文
+- 中文（zh）
+- 英文（en）
+- 日文（ja）
 
-界面语言只影响 UI 文案，不自动改变 prompt 或模型输出语言。
+界面语言只影响 UI 文案，不自动改变 prompt 或模型输出语言。语言偏好持久化到 localStorage（key `pixel-knowledge-lab:language`），并由 i18n 模块 (`src/lib/i18n`) 提供 `t(key, params)` / `useTranslator` hook。所有 App / Context / Method Cartridge Rack / Artifact Workspace / NodeInspector / JsonView / SettingsPanel 文案走 i18n。
 
 版本信息需要展示：
 
 - 应用名称
 - 应用版本
-- 当前运行环境
-- 当前配置摘要
+- 当前运行环境（Tauri / Browser + 平台片段）
+- 当前配置摘要（执行模式 / Provider / Base URL / Model / Temperature / Max Tokens / 语言 / API Key 状态）
 
 模型调用使用 OpenAI-compatible `/v1/chat/completions`。
 
@@ -287,6 +346,10 @@ JSON View 中的 `Copy JSON` 复制当前可见的 Knowledge Object；顶部导�
 - Source 列表
 - 补充上下文 / 追问 Source
 - Ontology Card
+- Tractatus Card
+- FDE Card
+- Product Analysis Card
+- AI Coding Spec Card
 - Run 按钮和运行状态
 - 右上角设置入口
 - 设置中心
@@ -306,7 +369,7 @@ JSON View 中的 `Copy JSON` 复制当前可见的 Knowledge Object；顶部导�
 - Method Card 单击选中状态
 - Method Card 双击 Prompt Detail 查看
 - Method Card Prompt Detail 编辑修改
-- Ontology Card 本地 prompt override 保存
+- 5 张 available Method Card 全部支持本地 prompt override 保存
 - 本地保存 Run
 - Run History 基础查看和切换
 - 导出 Markdown
@@ -328,5 +391,4 @@ JSON View 中的 `Copy JSON` 复制当前可见的 Knowledge Object；顶部导�
 - 图片理解
 - 高级 PDF 解析
 - 长期向量知识库
-- FDE 专用完整工作流
-- AI Coding Spec 完整任务包生成
+- Card-specific 视图渲染差异化（5 张卡片共用 Graph / Prop/Table / Memo / JSON 视图，差异化由 viewMapping 标签 + 各自 system prompt 体现）

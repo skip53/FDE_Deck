@@ -16,11 +16,13 @@ import {
   makeExportFileName,
 } from "./lib/export/exporters";
 import { createId, nowIso } from "./lib/id";
+import { isTauriRuntimeAvailable } from "./lib/ai/openaiCompatible";
 import {
   createPendingRun,
   executeMethodCard,
   validateRunInputs,
 } from "./lib/runtime/cardRuntime";
+import { createDefaultExecutionSettings } from "./lib/runtime/executionMode";
 import { createTextSource, readFileAsSource } from "./lib/source/fileSources";
 import {
   loadWorkspaceState,
@@ -32,9 +34,11 @@ import {
   probeSecureStorage,
   saveApiKeyToSecureStorage,
 } from "./lib/storage/secureStorage";
+import { setCurrentLanguage, useLanguage, useTranslator } from "./lib/i18n";
 import type {
   Artifact,
   CaseRecord,
+  ExecutionSettings,
   MethodCardPromptOverride,
   ModelSettings,
   Run,
@@ -53,6 +57,10 @@ const defaultSettings: ModelSettings = {
   model: import.meta.env.VITE_OPENROUTER_MODEL ?? import.meta.env.VITE_OPENAI_MODEL ?? "",
   temperature: getDefaultMethodCard().modelPolicy.defaultTemperature,
 };
+
+const APP_VERSION = "0.1.0";
+const RUNTIME_LABEL = `${navigator.userAgent.split(" ").slice(-1)[0] ?? "Unknown"}`.trim();
+const IS_TAURI = isTauriRuntimeAvailable();
 
 const INTERRUPTED_RUN_ERROR = "Run was interrupted before completion.";
 
@@ -115,6 +123,7 @@ function createInitialState(): StoredWorkspaceState {
     runs: [],
     artifacts: [],
     settings: defaultSettings,
+    execution: createDefaultExecutionSettings(defaultSettings.baseUrl),
     methodCardOverrides: [],
   };
 }
@@ -133,10 +142,10 @@ function nextSourceTitle(text: string, count: number, type: DraftSourceType) {
   return title;
 }
 
-function sourceAddedNotice(type: DraftSourceType) {
-  if (type === "context") return "补充上下文已添加。";
-  if (type === "question") return "追问已添加。";
-  return "Source 已添加。";
+function sourceAddedNotice(type: DraftSourceType, t: (key: string) => string) {
+  if (type === "context") return t("app.notice.contextAdded");
+  if (type === "question") return t("app.notice.questionAdded");
+  return t("app.notice.sourceAdded");
 }
 
 function replaceRun(runs: Run[], updatedRun: Run) {
@@ -165,11 +174,16 @@ function updateArtifactNodePositions(
 
 function App() {
   const initialState = useMemo(createInitialState, []);
+  const t = useTranslator();
+  const [, setLanguage] = useLanguage();
   const [caseRecord, setCaseRecord] = useState(initialState.caseRecord);
   const [sources, setSources] = useState<Source[]>(initialState.sources);
   const [runs, setRuns] = useState<Run[]>(initialState.runs);
   const [artifacts, setArtifacts] = useState<Artifact[]>(initialState.artifacts);
   const [settings, setSettings] = useState<ModelSettings>(initialState.settings);
+  const [execution, setExecution] = useState<ExecutionSettings>(
+    initialState.execution ?? createDefaultExecutionSettings(initialState.settings.baseUrl),
+  );
   const [methodCardOverrides, setMethodCardOverrides] = useState<MethodCardPromptOverride[]>(
     initialState.methodCardOverrides,
   );
@@ -192,8 +206,20 @@ function App() {
   const [secureStorageAvailable, setSecureStorageAvailable] = useState(false);
   const [apiKeySaveState, setApiKeySaveState] = useState<ApiKeySaveState>("idle");
   const [apiKeySaveError, setApiKeySaveError] = useState<string | undefined>();
+  const [requestedPromptDetailCardId, setRequestedPromptDetailCardId] = useState<
+    string | undefined
+  >();
   const apiKeySaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const interruptedRunIds = useMemo(() => new Set<string>(), []);
+
+  // Sync i18n language with execution.language on mount and when it changes
+  useEffect(() => {
+    setCurrentLanguage(execution.language);
+  }, [execution.language]);
+
+  useEffect(() => {
+    setLanguage(execution.language);
+  }, [execution.language, setLanguage]);
 
   const cards = useMemo(
     () =>
@@ -234,11 +260,11 @@ function App() {
   }, [selectedRun, sources]);
 
   const validationMessage = useMemo(
-    () => validateRunInputs(selectedCard, sources, settings, apiKey) ?? "",
-    [apiKey, selectedCard, settings, sources],
+    () => validateRunInputs(selectedCard, sources, settings, execution.mode, apiKey) ?? "",
+    [apiKey, execution.mode, selectedCard, settings, sources],
   );
   const runValidationMessage = runningRun
-    ? "A card run is already in progress."
+    ? t("app.notice.methodCardRunInProgress")
     : validationMessage;
   const displayedRunStatus = runningRun?.status ?? selectedRun?.status ?? "idle";
   const displayedRunDurationMs = runningRun?.durationMs ?? selectedRun?.durationMs;
@@ -264,16 +290,16 @@ function App() {
       } catch (error) {
         if (cancelled) return;
         setNotice(
-          `Failed to load API key from secure storage: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
+          t("app.notice.apiKeyLoadFailed", {
+            message: error instanceof Error ? error.message : String(error),
+          }),
         );
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     return () => {
@@ -293,6 +319,7 @@ function App() {
         runs: persistableRuns,
         artifacts,
         settings,
+        execution,
         methodCardOverrides,
         methodCardOrder,
         selectedRunId: persistableRuns.some((run) => run.id === selectedRunId)
@@ -300,17 +327,23 @@ function App() {
           : undefined,
       });
     } catch (error) {
-      setNotice(`Local save failed: ${error instanceof Error ? error.message : String(error)}`);
+      setNotice(
+        t("app.notice.localSaveFailed", {
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      );
     }
   }, [
     artifacts,
     caseRecord,
+    execution,
     methodCardOverrides,
     methodCardOrder,
     runs,
     selectedRunId,
     settings,
     sources,
+    t,
   ]);
 
   useEffect(() => {
@@ -397,7 +430,7 @@ function App() {
   const handleAddTextSource = useCallback((type: DraftSourceType) => {
     const content = draftText.trim();
     if (!content) {
-      setNotice("Source 不能为空。");
+      setNotice(t("app.notice.sourceEmpty"));
       return;
     }
 
@@ -410,8 +443,8 @@ function App() {
     setSources((current) => [...current, source]);
     setSelectedSourceId(source.id);
     setDraftText("");
-    setNotice(sourceAddedNotice(type));
-  }, [caseRecord.id, draftText, sources.length]);
+    setNotice(sourceAddedNotice(type, t));
+  }, [caseRecord.id, draftText, sources.length, t]);
 
   const handleFilesSelected = useCallback(
     async (fileList: FileList) => {
@@ -435,10 +468,12 @@ function App() {
       if (errors.length > 0) {
         setNotice(errors.join(" "));
       } else if (loadedSources.length > 0) {
-        setNotice(`${loadedSources.length} file Source${loadedSources.length > 1 ? "s" : ""} added.`);
+        setNotice(
+          t("app.notice.fileSourcesAdded", { count: loadedSources.length }),
+        );
       }
     },
-    [caseRecord.id],
+    [caseRecord.id, t],
   );
 
   const handleRenameSource = useCallback((sourceId: string, title: string) => {
@@ -463,9 +498,9 @@ function App() {
           setSelectedSourceId(nextSources[fallbackIndex]?.id);
         }
       }
-      setNotice("Source deleted.");
+      setNotice(t("app.notice.sourceDeleted"));
     },
-    [selectedSourceId, sources],
+    [selectedSourceId, sources, t],
   );
 
   const handleSelectRun = useCallback((runId: string) => {
@@ -478,7 +513,7 @@ function App() {
       const trimmedSystem = system.trim();
       const trimmedUserTemplate = userTemplate.trim();
       if (!trimmedSystem || !trimmedUserTemplate) {
-        setNotice("System prompt and user prompt template are required.");
+        setNotice(t("app.notice.promptOverrideRequired"));
         return false;
       }
 
@@ -493,10 +528,10 @@ function App() {
         const next = current.filter((item) => item.cardId !== cardId);
         return [...next, override];
       });
-      setNotice("Method Card prompt override saved.");
+      setNotice(t("app.notice.promptOverrideSaved"));
       return true;
     },
-    [],
+    [t],
   );
 
   const handleReorderCards = useCallback(
@@ -519,11 +554,17 @@ function App() {
     if (runningRun) {
       setSelectedRunId(runningRun.id);
       setActiveView("graph");
-      setNotice("A card run is already in progress.");
+      setNotice(t("app.notice.methodCardRunInProgress"));
       return;
     }
 
-    const validationError = validateRunInputs(selectedCard, sources, settings, apiKey);
+    const validationError = validateRunInputs(
+      selectedCard,
+      sources,
+      settings,
+      execution.mode,
+      apiKey,
+    );
     if (validationError) {
       setNotice(validationError);
       return;
@@ -557,11 +598,11 @@ function App() {
     if (result.artifact) {
       setArtifacts((current) => [...current, result.artifact as Artifact]);
       setSelectedNodeId(result.artifact.knowledgeObject.nodes[0]?.id);
-      setNotice("Run completed.");
+      setNotice(t("app.notice.runCompleted"));
     } else {
-      setNotice(result.run.error || "Run failed.");
+      setNotice(result.run.error || t("app.notice.runFailed"));
     }
-  }, [apiKey, caseRecord, interruptedRunIds, runningRun, selectedCard, settings, sources]);
+  }, [apiKey, caseRecord, execution.mode, interruptedRunIds, runningRun, selectedCard, settings, sources, t]);
 
   const handleMarkRunInterrupted = useCallback(() => {
     if (!runningRun) return;
@@ -570,8 +611,8 @@ function App() {
     const interruptedRun = markRunInterrupted(runningRun);
     setRuns((current) => replaceRun(current, interruptedRun));
     setSelectedRunId(runningRun.id);
-    setNotice("Run marked as interrupted. You can start a new card run.");
-  }, [interruptedRunIds, runningRun]);
+    setNotice(t("app.notice.markInterrupted"));
+  }, [interruptedRunIds, runningRun, t]);
 
   const handleExportMarkdown = useCallback(() => {
     if (!selectedArtifact) return;
@@ -586,11 +627,15 @@ function App() {
         content,
         "text/markdown;charset=utf-8",
       );
-      setNotice("Markdown exported.");
+      setNotice(t("app.notice.markdownExported"));
     } catch (error) {
-      setNotice(`Markdown export failed: ${error instanceof Error ? error.message : String(error)}`);
+      setNotice(
+        t("app.notice.markdownExportFailed", {
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      );
     }
-  }, [caseRecord.title, selectedArtifact, selectedRun]);
+  }, [caseRecord.title, selectedArtifact, selectedRun, t]);
 
   const handleCopyJson = useCallback(async () => {
     if (!selectedArtifact) return;
@@ -607,11 +652,29 @@ function App() {
         document.execCommand("copy");
         textarea.remove();
       }
-      setNotice("JSON copied.");
+      setNotice(t("app.notice.jsonCopied"));
     } catch (error) {
-      setNotice(`Copy failed: ${error instanceof Error ? error.message : String(error)}`);
+      setNotice(
+        t("app.notice.copyFailed", {
+          message: error instanceof Error ? error.message : String(error),
+        }),
+      );
     }
-  }, [selectedArtifact]);
+  }, [selectedArtifact, t]);
+
+  const handleExecutionChange = useCallback((next: ExecutionSettings) => {
+    setExecution(next);
+  }, []);
+
+  const handleLanguageChange = useCallback((next: ExecutionSettings["language"]) => {
+    setExecution((current) => ({ ...current, language: next }));
+  }, []);
+
+  const handleOpenPromptDetail = useCallback((cardId: string) => {
+    setSelectedCardId(cardId);
+    setRequestedPromptDetailCardId(cardId);
+    setIsSettingsOpen(false);
+  }, []);
 
   const handleGraphNodePositionsChange = useCallback(
     (updates: Array<{ id: string; position: KnowledgeNodePosition }>) => {
@@ -656,12 +719,14 @@ function App() {
           runStatus={displayedRunStatus}
           durationMs={displayedRunDurationMs}
           validationMessage={runValidationMessage}
+          requestedDetailCardId={requestedPromptDetailCardId}
           onSelectCard={setSelectedCardId}
           onSavePromptOverride={handleSavePromptOverride}
           onSelectRun={handleSelectRun}
           onRun={handleRun}
           onMarkRunInterrupted={handleMarkRunInterrupted}
           onReorderCards={handleReorderCards}
+          onPromptDetailHandled={() => setRequestedPromptDetailCardId(undefined)}
         />
 
         <ArtifactWorkspace
@@ -682,14 +747,22 @@ function App() {
       {isSettingsOpen && (
         <SettingsPanel
           settings={settings}
+          execution={execution}
           apiKey={apiKey}
-          selectedCard={selectedCard}
           secureStorageAvailable={secureStorageAvailable}
           apiKeySaveState={apiKeySaveState}
           apiKeySaveError={apiKeySaveError}
+          cards={cards}
+          selectedCard={selectedCard}
+          appVersion={APP_VERSION}
+          runtimeLabel={RUNTIME_LABEL}
+          isTauri={IS_TAURI}
           onSettingsChange={setSettings}
+          onExecutionChange={handleExecutionChange}
           onApiKeyChange={handleApiKeyChange}
           onClearApiKey={handleClearApiKey}
+          onLanguageChange={handleLanguageChange}
+          onOpenPromptDetail={handleOpenPromptDetail}
           onClose={() => setIsSettingsOpen(false)}
         />
       )}

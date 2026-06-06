@@ -10,11 +10,11 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 
 - [ ] 根据后续真实模型输出样本继续补充 JSON 归一化和错误提示边界。
 - [ ] 若真实输出仍偏长，继续压缩 Ontology Card schema / prompt 或增加“简版输出”模式。
-- [ ] 设置中心需要补齐 `模型与执行`、`卡片管理`、`界面语言`、`版本信息` 四个区域。
-- [ ] `模型与执行` 需要提供 BYOK / 本机 CLI 两种执行模式；BYOK 可运行，本机 CLI 第一版仅 Coming Soon 占位。
+- [x] 设置中心需要补齐 `模型与执行`、`卡片管理`、`界面语言`、`版本信息` 四个区域。
+- [x] `模型与执行` 需要提供 BYOK / 本机 CLI 两种执行模式；BYOK 可运行，本机 CLI 第一版仅 Coming Soon 占位。
 - [x] API Token 已通过 macOS Keychain / Tauri 安全存储持久化，避免每次启动重新输入。
 - [x] 本地普通存储、Run、Artifact、导出文件、Prompt Detail 均不保存明文 API Token。
-- [ ] 界面语言需要支持中文、英文、日文，并且第一版只影响 UI 文案，不影响 prompt 或模型输出语言。
+- [x] 界面语言需要支持中文、英文、日文，并且第一版只影响 UI 文案，不影响 prompt 或模型输出语言。
 - [ ] 若要增强 PDF Source，评估引入专门 PDF text extraction 依赖或 Tauri 侧解析。
 
 ## 已完成
@@ -171,6 +171,29 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] 拖拽与单击 / 双击行为兼容：mousedown 无位移触发 `onClick` 选中 / `onDoubleClick` 打开 Prompt Detail；mousedown 后 mousemove 触发 drag，浏览器自动抑制 click。
 - [x] PRD / 架构文档已同步 Method Card 拖拽排序 + 顺序持久化数据边界。
 - [x] Method Card 拖拽 bug 已修复：原 `handleDragOver` 在 `draggedIndex` state 为 `null` 时提前 return，导致 HTML5 drag 必需的 `event.preventDefault()` 没被调用、浏览器不触发 `drop` 事件。修复：新增 `draggedIndexRef = useRef<number | null>(null)`，在 `handleDragStart` 同步写入；`handleDragOver` 改为**无条件** `event.preventDefault()`，仅在 ref 有值时设置 `dropEffect = "move"`；`handleDrop` / `handleDragEnd` 同时清空 ref 与 state。
+- [x] 设置中心已重构为 4 区域 tab 化：左侧 vertical nav (`模型与执行 / 卡片管理 / 界面语言 / 版本信息`)，右侧详情面板，宽 `min(720px, 100vw-40px)`，每个 tab 携带 `data-settings-tab` 标识便于 Playwright 验证。
+- [x] `模型与执行` 区域已加入执行模式 (BYOK / 本机 CLI) 与 Provider 预设 (OpenRouter / OpenAI Compatible / Custom)；CLI 模式整组字段 `disabled` + 60% opacity 并显示 `settings.disabledCli` 提示。
+- [x] `validateRunInputs` 已扩展 `mode: ExecutionMode` 参数；CLI 模式返回 `Local CLI execution is a Coming Soon placeholder in v0.1. Switch to BYOK in Settings.`，Run 按钮自动 disabled。
+- [x] `卡片管理` 区域列出全部内置 Method Card（available + Coming Soon），展示版本、状态、是否已应用本地 override，每张卡片提供 `打开 Prompt Detail` 按钮 → App 同步 `selectedCardId` + `requestedPromptDetailCardId` → MethodCartridgeRack 的 `useEffect` 接管 `detailCardId` state。
+- [x] `界面语言` 区域列出 zh / en / ja；选中后调用 `onLanguageChange` → `setCurrentLanguage` → i18n 总线 + `localStorage['pixel-knowledge-lab:language']` 持久化。
+- [x] `版本信息` 区域展示应用名称、版本、Tauri / Browser 运行时、当前配置摘要（执行模式 / Provider / Base URL / Model / Temperature / Max Tokens / Language / API Key 状态）。
+- [x] UI 国际化模块 `src/lib/i18n/index.ts` 已落地：`createTranslator(language)` 返回可调用 Translator（带 `.t` 兼容方法）；`useTranslator` / `useLanguage` React hook；i18n 总线基于 `globalThis` 单例 + `useSyncExternalStore` 订阅；支持 zh / en / ja。
+- [x] ContextInputPanel / MethodCartridgeRack / ArtifactWorkspace / NodeInspector / JsonView / SettingsPanel / App notice 全部走 i18n；MethodCartridgeRack / ArtifactWorkspace / NodeInspector 同时支持 `requestedDetailCardId` 外部入口 + i18n 切换实时重渲染。
+- [x] 新增 `ExecutionMode` / `UiLanguage` / `ProviderPreset` / `ExecutionSettings` 类型到 `src/types/index.ts`。
+- [x] `StoredWorkspaceState` 新增 `execution: ExecutionSettings`，`localStore.loadWorkspaceState` 兼容缺失字段。
+- [x] 新增 `src/lib/runtime/executionMode.ts`：提供 `PROVIDER_PRESETS` / `detectProviderFromBaseUrl` / `createDefaultExecutionSettings` / `isByokMode` / `isCliMode` helper。
+- [x] 新增 `tests/unit/i18n.test.ts`（6 用例）：`normalizeLanguage` 边界、createTranslator 三语翻译、`{placeholder}` 插值、t() alias、缺失 key fallback。
+- [x] 新增 `tests/unit/executionMode.test.ts`（4 用例）：`detectProviderFromBaseUrl` 分类、`createDefaultExecutionSettings` 默认值、`isCliMode` / `isByokMode` 二分、`PROVIDER_PRESETS` 必含三键。
+- [x] 新增 `tests/playwright/settings-and-i18n.spec.ts`：覆盖设置中心 4 区域、BYOK/CLI 切换、UI i18n 切换、视图切换标签宽度（`data-view` 按钮无横向溢出）、Method Card Pointer Events 拖动、单击选中、Selected Source 预览框已下线。运行需先 `pnpm add -D @playwright/test` + `npx playwright install`。
+- [x] PRD / 架构文档已同步设置中心 4 区域、ExecutionMode / ProviderPreset / UiLanguage / ExecutionSettings 类型边界、i18n 模块、localStorage language key、CLI 占位对 Run 的影响。
+- [x] 4 张 Coming Soon Method Card（`tractatus_v0_1` / `fde_v0_1` / `product_analysis_v0_1` / `ai_coding_spec_v0_1`）已升级为 `available`，每张卡片补全专属的 systemPrompt + userPromptTemplate + outputSchema（共用 `ontologyOutputSchema` = `UniversalKnowledgeObject`）+ `modelPolicy.recommendedMaxTokens`（4000 / 5000 / 4000 / 5000）。
+- [x] 4 张新卡片的 systemPrompt 体现各自方法论特色：Tractatus 强调 terms / propositions / 真理条件；FDE 强调 deployable objects / workflows / 价值路径；Product Analysis 强调 users / pains / solution bets / metrics；AI Coding Spec 强调 scope / data model / components / 验证计划。
+- [x] 4 张新卡片的 userPromptTemplate 强制 memo.sections 使用 8 个固定中文 section 标题（Tractatus: 背景/核心命题/论证链/真值条件/关键假设/反例与边界/开放问题/下一步追问；FDE: 背景/客户情境/部署对象/工作流/集成与依赖/风险与失败模式/价值路径/下一步推进；Product Analysis: 背景/用户与场景/痛点与机会/方案赌注/风险与不做项/成功指标/权衡与替代/下一步决策；AI Coding Spec: 背景/范围与不做项/数据模型/组件与接口/运行时风险/验证计划/边界与依赖/下一步任务切片）。
+- [x] 5 张 available Method Card 共用 `ontologyOutputSchema` = `UniversalKnowledgeObject` JSON schema，`normalizeKnowledgeObject` / `normalizeMemoSections` 已支持中文别名 + "标题：正文"模式 + fallback 归一化，5 张卡片输出层不分裂。
+- [x] `MethodCartridgeRack.tsx` 第 536 行 Prompt Detail 「编辑修改」按钮的硬编码 `|| detailCard.id !== "ontology_v0_1"` 短路已移除，仅保留 `!detailCard.promptChain` 兜底；5 张 available 卡片都能进入 prompt override 编辑流。
+- [x] 新增 `tests/unit/methodCards.test.ts`（8 用例）：5 张卡片 `status === "available"`；所有卡片 `promptChain` 三件套完整；`recommendedMaxTokens > 0`；5 张卡片 `outputSchema` 字符串完全相同；`renderPromptTemplate` 替换 `{{caseTitle}}` / `{{outputSchema}}` / `{{sources}}`；`applyMethodCardPromptOverrides` 对 4 张新卡片都能生成 `0.1.0+local` 版本；`applyMethodCardOrder` 保留 5 张卡片 id；每张解锁卡片的 systemPrompt 包含自身方法名。
+- [x] `tests/playwright/settings-and-i18n.spec.ts` 已更新：cards tab 用例改为断言 5 张卡片全部 available + 4 张新名字都在列表中 + 不再出现 "Coming Soon" 文本；新增用例：双击非 ontology 卡片打开 Prompt Detail → 「编辑修改」按钮 `disabled === false`。
+- [x] PRD / 架构文档已同步：5 张 available Method Card 范围、4 张新卡片的契约与 memo 8 段中文标题、移除 "Coming Soon" 描述、删除 "FDE 专用完整工作流" 与 "AI Coding Spec 完整任务包生成" 两条 "暂不支持" 项。
 
 ## 已验证
 
@@ -308,6 +331,15 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] SettingsPanel keychain 集成后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
 - [x] SettingsPanel keychain 集成后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，209 modules transformed，built in 894ms。
 - [x] `keyring` 依赖与 Tauri keychain commands 集成后 `cargo check` 通过：`cargo check`，0 errors，新增 0 个 warning。
+- [x] 本轮设置中心重构为 4 区域 + ExecutionMode + UI i18n 后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告，无 `Translator has no call signatures` 错误。
+- [x] 本轮 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，211 modules transformed，built in 949ms。
+- [x] 本轮 i18n 单元测试通过：`node --experimental-strip-types --test tests/unit/i18n.test.ts`，6 / 6 通过。
+- [x] 本轮 executionMode 单元测试通过：`node --experimental-strip-types --test tests/unit/executionMode.test.ts`，4 / 4 通过。
+- [x] 本轮 `cargo check` 通过：0 errors。
+- [x] 本轮 5 张 available Method Card 升级 + 编辑修改按钮开放后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] 本轮 5 张 available Method Card 升级后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，211 modules transformed，built in 895ms。
+- [x] 本轮新增 `tests/unit/methodCards.test.ts` 8 / 8 通过：`node --experimental-strip-types --test tests/unit/methodCards.test.ts`；i18n + executionMode + methodCards 三套单元测试合并 18 / 18 通过。
+- [x] 本轮再次 `cargo check` 通过：0 errors。
 
 ## 未验证 / 剩余风险
 
@@ -331,11 +363,20 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [ ] 本轮 Method Card 拖动重写（Pointer Events 实体跟随 + 其他卡片 reflow）未跑浏览器端到端验证，需用户本地启动 `npm run tauri dev` 确认：按住卡片 → 整张卡片实体跟随光标（不是浏览器 ghost）、其他卡片在拖动过程中自动向上 / 向下让位、松开后顺序生效、刷新后顺序保留、单击 / 双击无回归、点击不移动时单击 / 双击行为不变。
 - [ ] Pointer Events 触屏理论支持（Mac 触控板走 pointer events 路径），但显式键盘排序（如 Alt+↑ / Alt+↓）未实现；若需键盘可访问性需额外引入。
 - [ ] API Key Keychain 持久化功能已用 TypeScript / Vite / `cargo check` 编译验证通过；尚未在真实 Tauri 桌面壳内手测一次：填写 Key → 重启应用 → 重新打开设置 → Key 已自动还原（macOS Keychain 在 Keychain Access.app 可见 service `com.effie.fdedashboard` 的 `model-api-key` 条目）。
+- [ ] 本轮设置中心 4 区域 + ExecutionMode + UI i18n 仅在 `node --experimental-strip-types --test` + `tsc` + `vite build` + `cargo check` 静态路径验证通过；浏览器端到端验证（齿轮打开 → 4 tab 切换 → CLI 模式禁用提示 → zh/en/ja 切换 → API Key Keychain 状态指示 → Prompt Detail 跨区域跳转）需用户在本地 `npm run tauri dev` 确认；`tests/playwright/settings-and-i18n.spec.ts` 已就绪但需先 `pnpm add -D @playwright/test` + `npx playwright install` 才能运行。
+- [ ] i18n 第一版只覆盖 App / Context / Method Cartridge Rack / Artifact Workspace / NodeInspector / JsonView / SettingsPanel 7 个组件的固定文案；Graph View / Memo View / PropTableView / 导出 Markdown 文件 Run Trace 等深层内容未走 i18n（保留英文 / 中文混排，不影响 prompt 与模型输出）。
+- [ ] UI 语言切换瞬间触发的 i18n 总线会通知所有 `useTranslator` 订阅者；如果后续在 i18n 资源里加运行时文案，必须确认 `RESOURCE[language]` key 与 `RESOURCE[DEFAULT_LANGUAGE]` 同步覆盖，否则回退到中文 key 字符串。
+- [ ] 4 张新解锁 Method Card（Tractatus / FDE / Product Analysis / AI Coding Spec）尚未用真实 OpenRouter API Key 跑过 Run；prompt 中的 8 段中文 memo.sections 标题、节点类型约束、推荐 maxTokens 4000-5000 是否足够覆盖真实输出，需要 BYOK 真实复测。
+- [ ] 4 张新卡片共用 `Universal Knowledge Object` schema，但 viewMapping 各自不同：Tractatus 走 Prop/Table + Memo，FDE 走 Graph + Memo，Product Analysis 走 Memo + Prop/Table，AI Coding Spec 走 Memo + JSON。现有 4 个视图对 4 张卡片一视同仁（无 view-specific 渲染差异化），用户可能期望 Tractatus 看到"命题表格"、FDE 看到"工作流图"、AI Coding Spec 看到"任务包"——view-specific 渲染已推迟到 v0.2。
+- [ ] `applyMethodCardPromptOverrides` 对 4 张新卡片生成的 `0.1.0+local` 版本会写回 localStorage；用户保存 5 张不同卡片的 override 后，刷新页面验证 5 张 Local 状态各自正确（与已有 Ontology override 验证同路径）需要在真实浏览器复测。
 
 ## 下一步最佳动作
 
 1. ~~针对真实模型输出样本继续补充 JSON 归一化和错误提示边界。~~ ✅ 本轮已增强 JSON 归一化字段别名覆盖、修复 bug、强化 Ontology Card prompt。
-2. 补齐设置中心：模型与执行、卡片管理、界面语言、版本信息。
+2. ~~补齐设置中心：模型与执行、卡片管理、界面语言、版本信息。~~ ✅ 本轮已完成 4 区域 tab 化 + BYOK/CLI 模式 + zh/en/ja i18n + 单元测试 + Playwright spec；TypeScript / Vite / `cargo check` / 10 个单元测试全部通过。
 3. ~~实现 API Token Keychain 持久化，并确认 Run、Artifact、导出文件不泄露明文 Token。~~ ✅ 本轮已通过 `keyring` crate + Tauri commands 实现 macOS Keychain 持久化；前端 `secureStorage.ts` 包装加载 / 保存 / 清除；SettingsPanel 展示保存状态和清除按钮；TypeScript / Vite / `cargo check` 全部通过。
-4. 用户在本地 `npm run tauri dev` 起一次桌面壳，填写 API Key → 完全退出应用 → 重新打开设置面板，确认 Key 已自动还原；如需更高保证可再补一条 Playwright fixture 模拟 Tauri IPC 验证。
-5. ~~将 Model Settings 迁移到右上角齿轮图标设置面板。~~ ✅ 本轮已完成 SettingsPanel 迁移，齿轮按钮、设置面板均已验证。
+4. 用户在本地 `npm run tauri dev` 起一次桌面壳，手测以下 4 项：(a) 填写 API Key → 完全退出应用 → 重新打开设置面板 → Key 已自动还原；(b) 设置中心 4 tab 切换 + BYOK/CLI 切换 → CLI 模式字段全 disabled 且 Run 按钮显示 Coming Soon 提示；(c) 语言切换 zh → en → ja → 主要 UI 文案实时变化；(d) Method Card Pointer Events 拖动 + 顺序持久化刷新保留。
+5. 如需 e2e 自动化：先 `pnpm add -D @playwright/test` + `npx playwright install`，再 `npx playwright test tests/playwright/settings-and-i18n.spec.ts` 跑 `tests/playwright/settings-and-i18n.spec.ts` 覆盖设置中心 4 区域 + BYOK/CLI + zh/en/ja 切换 + 视图标签宽度 + Method Card 拖动 + Selected Source 预览框下线。
+6. ~~将 Model Settings 迁移到右上角齿轮图标设置面板。~~ ✅ 本轮已完成 SettingsPanel 迁移，齿轮按钮、设置面板均已验证。
+7. ~~解锁 Tractatus / FDE / Product Analysis / AI Coding Spec 4 张 Method Card。~~ ✅ 本轮已将 4 张卡片从 comingSoon 升级为 available，补全 promptChain / outputSchema / recommendedMaxTokens；Prompt Detail「编辑修改」按钮硬编码已移除，5 张卡片全部支持本地 prompt override 保存；TypeScript / Vite / `cargo check` / 8 个 methodCards 单元测试 / 18 个总单元测试全部通过。
+8. 用户在本地 `npm run tauri dev` 起一次桌面壳，手测 4 张新解锁卡片：BYOK + 真实 OpenRouter API Key → 选 Tractatus / FDE / Product Analysis / AI Coding Spec 各 Run 一次 → 验证 Graph / Memo / JSON 视图同源展示、memo.sections 8 段中文标题对齐、4 张卡片可保存本地 prompt override + 出现 `+local` 版本。

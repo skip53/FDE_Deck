@@ -1,6 +1,7 @@
 import type {
   Artifact,
   CaseRecord,
+  ExecutionSettings,
   MethodCardPromptOverride,
   ModelSettings,
   Run,
@@ -15,6 +16,7 @@ export interface StoredWorkspaceState {
   runs: Run[];
   artifacts: Artifact[];
   settings: ModelSettings;
+  execution?: ExecutionSettings;
   methodCardOverrides: MethodCardPromptOverride[];
   methodCardOrder?: string[];
   selectedRunId?: string;
@@ -28,6 +30,11 @@ export function loadWorkspaceState() {
     return {
       ...parsed,
       methodCardOverrides: parsed.methodCardOverrides ?? [],
+      execution: parsed.execution ?? {
+        mode: "byok",
+        provider: parsed.settings.baseUrl.includes("openrouter.ai") ? "openrouter" : "openaiCompatible",
+        language: "zh",
+      },
     };
   } catch {
     return null;

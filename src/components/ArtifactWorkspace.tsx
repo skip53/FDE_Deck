@@ -10,6 +10,7 @@ import type {
   Run,
   SourceTraceSummary,
 } from "../types";
+import { useTranslator } from "../lib/i18n";
 
 export type ArtifactView = "graph" | "memo" | "prop" | "json";
 
@@ -27,11 +28,11 @@ interface ArtifactWorkspaceProps {
   onOpenSettings: () => void;
 }
 
-const views: Array<{ id: ArtifactView; label: string }> = [
-  { id: "graph", label: "Graph" },
-  { id: "memo", label: "Memo" },
-  { id: "prop", label: "Prop" },
-  { id: "json", label: "JSON" },
+const views: Array<{ id: ArtifactView; i18nKey: string }> = [
+  { id: "graph", i18nKey: "artifact.view.graph" },
+  { id: "memo", i18nKey: "artifact.view.memo" },
+  { id: "prop", i18nKey: "artifact.view.prop" },
+  { id: "json", i18nKey: "artifact.view.json" },
 ];
 
 function rawOutputPreview(rawOutput?: string) {
@@ -41,10 +42,11 @@ function rawOutputPreview(rawOutput?: string) {
 }
 
 function EmptyArtifact({ run }: { run?: Run }) {
+  const t = useTranslator();
   if (run?.status === "running") {
     return (
       <div className="flex h-full items-center justify-center bg-[#f8f4ea] p-8 text-sm font-black uppercase text-[#626a5b]">
-        Running Ontology Card...
+        {t("artifact.running")}
       </div>
     );
   }
@@ -55,12 +57,14 @@ function EmptyArtifact({ run }: { run?: Run }) {
     return (
       <div className="flex h-full items-center justify-center overflow-auto bg-[#f8f4ea] p-8">
         <div className="max-h-full w-full max-w-2xl overflow-auto border border-[#7b3f2a] bg-[#ead6c7] p-4">
-          <p className="text-[11px] font-black uppercase text-[#7b3f2a]">Run Failed</p>
+          <p className="text-[11px] font-black uppercase text-[#7b3f2a]">
+            {t("artifact.runFailed")}
+          </p>
           <p className="mt-2 text-sm leading-6">{run.error}</p>
           {preview ? (
             <section className="mt-4 border border-[#7b3f2a] bg-[#fffaf0] p-3">
               <p className="text-[10px] font-black uppercase text-[#7b3f2a]">
-                Raw Output Preview
+                {t("artifact.rawOutput")}
               </p>
               <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs leading-5 text-[#20251f]">
                 {preview}
@@ -74,7 +78,7 @@ function EmptyArtifact({ run }: { run?: Run }) {
 
   return (
     <div className="flex h-full items-center justify-center bg-[#f8f4ea] p-8 text-sm font-bold text-[#626a5b]">
-      No Artifact yet.
+      {t("artifact.empty")}
     </div>
   );
 }
@@ -92,6 +96,7 @@ export function ArtifactWorkspace({
   onCopyJson,
   onOpenSettings,
 }: ArtifactWorkspaceProps) {
+  const t = useTranslator();
   const knowledgeObject = artifact?.knowledgeObject;
   const selectedNode: KnowledgeNode | undefined = knowledgeObject?.nodes.find(
     (node) => node.id === selectedNodeId,
@@ -101,15 +106,18 @@ export function ArtifactWorkspace({
     <section className="flex min-h-0 flex-col bg-[#f8f4ea]">
       <header className="grid h-[66px] shrink-0 grid-cols-[minmax(150px,1fr)_auto] items-center gap-3 border-b border-[#232821] bg-[#fffaf0] px-4">
         <div className="min-w-0">
-          <p className="text-[11px] font-black uppercase text-[#6f5f35]">Artifact Workspace</p>
+          <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+            {t("artifact.title")}
+          </p>
           <h2 className="truncate text-base font-black">
-            {run ? `${run.cardId} · ${run.status}` : "Awaiting Run"}
+            {run ? `${run.cardId} · ${run.status}` : t("artifact.awaiting")}
           </h2>
         </div>
         <div className="flex min-w-0 items-center justify-end gap-2">
           {views.map((view) => (
             <button
               key={view.id}
+              data-view={view.id}
               className={`h-9 min-w-[52px] border px-2.5 text-[10px] font-bold uppercase leading-none tracking-tighter ${
                 activeView === view.id
                   ? "border-[#232821] bg-[#20251f] text-[#fffaf0]"
@@ -118,22 +126,22 @@ export function ArtifactWorkspace({
               onClick={() => onActiveViewChange(view.id)}
               type="button"
             >
-              {view.label}
+              {t(view.i18nKey)}
             </button>
           ))}
           <button
             className="h-9 min-w-[44px] border border-[#232821] bg-[#f5efe2] px-2.5 text-[10px] font-bold uppercase leading-none tracking-tighter disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!artifact}
             onClick={onExportMarkdown}
-            title="Export Markdown"
+            title={t("artifact.exportMd")}
             type="button"
           >
-            MD
+            {t("artifact.exportMd")}
           </button>
           <button
             className="flex h-9 w-9 items-center justify-center border border-[#232821] bg-[#f5efe2] text-[#20251f] transition hover:bg-[#20251f] hover:text-[#fffaf0]"
             onClick={onOpenSettings}
-            title="Settings"
+            title={t("artifact.settings")}
             type="button"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

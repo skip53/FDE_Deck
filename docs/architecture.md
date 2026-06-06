@@ -81,9 +81,21 @@ Pixel Knowledge Lab / Playground
 
 Run 需要记录本次实际使用的 prompt 快照，包括 system prompt、user prompt template、渲染后的 user prompt、输出 schema、输入要求、处理步骤和模型策略，避免后续修改卡片 prompt 后无法解释历史 Artifact。
 
-第一版只实现内置 Ontology Card。
+第一版内置 5 张 `available` Method Card（Ontology / Tractatus / FDE / Product Analysis / AI Coding Spec），共用同一个 `Universal Knowledge Object` 输出 schema；各卡片通过 systemPrompt / userPromptTemplate / viewMapping 体现方法论差异。
 
-其他卡片可以展示为 Coming Soon，但不要提前实现复杂插件系统。
+不要提前实现复杂插件系统。
+
+## Method Cards 列表（v0.1）
+
+| id | name | viewMapping | recommendedMaxTokens | system prompt 重点 |
+| --- | --- | --- | --- | --- |
+| `ontology_v0_1` | Ontology Card | Graph / Memo / JSON / Node Inspector | 6000 | 把 messy context 拆成对象 / 概念 / 关系 / 假设 / 证据 / 开放问题 / 结论 + 结构化 Memo |
+| `tractatus_v0_1` | Tractatus Card | Prop/Table / Memo | 4000 | 把密集论证拆成 terms（concept）/ 命题边（derives / supports / refutes）/ 真值条件（rule） / 边界（openQuestions） |
+| `fde_v0_1` | FDE Card | Graph / Memo | 5000 | 把客户情境翻译为可部署对象（entity / concept）+ 工作流（event / rule）+ 价值路径（conclusion） |
+| `product_analysis_v0_1` | Product Analysis Card | Memo / Prop/Table | 4000 | 把产品想法拆成 users / pains（entity / assumption）+ solution bets（concept）+ metrics（fact / evidence） |
+| `ai_coding_spec_v0_1` | AI Coding Spec Card | Memo / JSON | 5000 | 打包 AI 编码任务：scope / data model（concept / rule）+ components（entity）+ verification plan（evidence.note） |
+
+5 张卡片 `defaultTemperature` 各自独立设置（0.2 / 0.2 / 0.2 / 0.25 / 0.2）。用户可在 `SettingsPanel` 的「模型与执行」页 `Max Tokens · Optional` 留空使用各自 `recommendedMaxTokens`，或手动覆盖为非敏感 settings。
 
 ## Universal Knowledge Object
 
@@ -141,6 +153,8 @@ Tauri Rust 层负责：
 - Run 输入快照、卡片版本、模型参数和 prompt 快照
 - Artifact JSON、Memo、Graph 数据
 - Settings 中的非敏感配置
+- Execution Settings（`mode: 'byok' | 'localCli'`，`provider: 'openrouter' | 'openaiCompatible' | 'custom'`，`language: 'zh' | 'en' | 'ja'`）
+- UI 语言偏好（同时持久化到 `localStorage['pixel-knowledge-lab:language']` 供 i18n 模块直接读取）
 - Method Card 本地 prompt override
 - Method Card 列表显示顺序（`StoredWorkspaceState.methodCardOrder: string[]`，按 card id 排列；缺省时回退到静态数组顺序）
 
@@ -151,6 +165,19 @@ API Token 不写入 localStorage、不写入普通配置文件、不出现在 Ru
 - `clear_api_key()`：显式删除 Keychain 条目。
 
 keychain entry 固定为 service `com.effie.fdedashboard` / user `model-api-key`。前端通过 `src/lib/storage/secureStorage.ts` 包装该三个 commands，并在 `isTauriRuntimeAvailable()` 为 false（普通 `npm run dev` 浏览器会话）时返回 `unsupported` 状态、跳过持久化以避免误报。SettingsPanel 在桌面壳下显示 "API Key · Keychain" + "已加密保存到 macOS Keychain，重启后保留" + 实时 "正在保存 / 已保存 / 失败" 状态指示 + 显式 "清除" 按钮；浏览器会话下退回 "API Key · Session" 提示。
+
+## 设置中心（4 区域 Tab 化）
+
+设置中心由 App 右上角齿轮按钮打开，是 modal 形式的面板，尺寸 `w-[min(720px,calc(100vw-40px))]`，`max-h-[88vh]`，内部左侧为 vertical nav，右侧为详情区。
+
+四个区域：
+
+- `模型与执行`（`data-settings-tab="model"`）：执行模式（BYOK / 本机 CLI），Provider 预设（OpenRouter / OpenAI Compatible / Custom），Base URL，Model，API Key（Keychain / Session 状态），Temperature，Max Tokens。`ExecutionMode === 'localCli'` 时整组字段 `disabled` + 60% opacity，并展示 `settings.disabledCli` 文案。
+- `卡片管理`（`data-settings-tab="cards"`）：列出全部 `methodCards`（含 Coming Soon），展示版本、状态、本地 override 标志；每张卡片提供「打开 Prompt Detail」按钮 → App 调用 `onOpenPromptDetail(cardId)`，把 `selectedCardId` 与 `requestedPromptDetailCardId` 同步到 MethodCartridgeRack，由 MethodCartridgeRack 的 `useEffect` 接管 detail 面板的 `detailCardId` state。
+- `界面语言`（`data-settings-tab="language"`）：列出 zh / en / ja，每项带 `data-language` 标记；选中后调用 `onLanguageChange(lang)`，由 `setCurrentLanguage` 写入 i18n 总线并持久化到 `localStorage['pixel-knowledge-lab:language']`。
+- `版本信息`（`data-settings-tab="about"`）：展示 App 名称、版本、运行时（Tauri / Browser）、当前配置摘要（执行模式 / Provider / Base URL / Model / Temperature / Max Tokens / Language / API Key 状态）。
+
+i18n 模块（`src/lib/i18n/index.ts`）导出 `createTranslator(language)` / `useTranslator` / `useLanguage` / `getCurrentLanguage` / `setCurrentLanguage` / `normalizeLanguage` / `SUPPORTED_LANGUAGES`。i18n 总线基于 `globalThis` 单例 + `useSyncExternalStore` 订阅，避免 React Context 在 modal / 子树间层层透传。`execution.language` 在 `App.tsx` mount 与变更时通过 `setCurrentLanguage` 同步 i18n 状态。
 
 前端应提供基础 Run History 切换能力。选中历史 Run 后，Artifact Workspace 通过 `outputArtifactId` 读取对应 Artifact；Graph、Memo、JSON 和 Inspector 仍然来自同一个 `UniversalKnowledgeObject`。
 

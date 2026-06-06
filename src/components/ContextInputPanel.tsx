@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { CaseRecord, Source, SourceType } from "../types";
+import { useTranslator } from "../lib/i18n";
 
 type DraftSourceType = Extract<SourceType, "text" | "context" | "question">;
 
@@ -46,6 +47,7 @@ export function ContextInputPanel({
   onDeleteSource,
   onRenameSource,
 }: ContextInputPanelProps) {
+  const t = useTranslator();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const canAdd = draftText.trim().length > 0;
   const [titleSaved, setTitleSaved] = useState(false);
@@ -68,9 +70,11 @@ export function ContextInputPanel({
     <aside className="flex min-h-0 flex-col border-r border-[#232821] bg-[#f5efe2]">
       <div className="border-b border-[#232821] p-4">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-black uppercase text-[#6f5f35]">Case</p>
+          <p className="text-[11px] font-black uppercase text-[#6f5f35]">{t("context.case")}</p>
           {titleSaved && (
-            <span className="animate-pulse text-[10px] font-black uppercase text-[#244f46]">Saved</span>
+            <span className="animate-pulse text-[10px] font-black uppercase text-[#244f46]">
+              {t("context.saved")}
+            </span>
           )}
         </div>
         <input
@@ -83,14 +87,18 @@ export function ContextInputPanel({
 
       <div className="flex min-h-0 flex-1 flex-col p-4">
         <div className="flex items-center justify-between">
-          <p className="text-[11px] font-black uppercase text-[#6f5f35]">Context Input</p>
-          <span className="text-[11px] font-bold text-[#626a5b]">{draftText.length} chars</span>
+          <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+            {t("context.contextInput")}
+          </p>
+          <span className="text-[11px] font-bold text-[#626a5b]">
+            {t("context.chars", { count: draftText.length })}
+          </span>
         </div>
         <textarea
           className="mt-2 min-h-[180px] resize-none border border-[#232821] bg-[#fffdf7] p-3 text-sm leading-6 outline-none focus:shadow-[4px_4px_0_#c49a32]"
           value={draftText}
           onChange={(event) => onDraftChange(event.currentTarget.value)}
-          placeholder="粘贴资料、产品想法、客户情境、会议摘录；也可以输入补充上下文或追问。"
+          placeholder={t("context.placeholder")}
         />
 
         <div className="mt-3 grid grid-cols-3 gap-2">
@@ -100,7 +108,7 @@ export function ContextInputPanel({
             onClick={() => onAddTextSource("text")}
             type="button"
           >
-            添加资料
+            {t("context.addText")}
           </button>
           <button
             className="border border-[#232821] bg-[#6f5f35] px-3 py-2 text-xs font-black uppercase text-white shadow-[3px_3px_0_#232821] disabled:cursor-not-allowed disabled:bg-[#b9b4a7] disabled:text-[#5f6259]"
@@ -108,7 +116,7 @@ export function ContextInputPanel({
             onClick={() => onAddTextSource("context")}
             type="button"
           >
-            添加补充
+            {t("context.addContext")}
           </button>
           <button
             className="border border-[#232821] bg-[#c49a32] px-3 py-2 text-xs font-black uppercase text-[#20251f] shadow-[3px_3px_0_#232821] disabled:cursor-not-allowed disabled:bg-[#b9b4a7] disabled:text-[#5f6259]"
@@ -116,7 +124,7 @@ export function ContextInputPanel({
             onClick={() => onAddTextSource("question")}
             type="button"
           >
-            添加追问
+            {t("context.addQuestion")}
           </button>
         </div>
         <div className="mt-2 grid grid-cols-1 gap-2">
@@ -126,7 +134,7 @@ export function ContextInputPanel({
             onClick={onClearDraft}
             type="button"
           >
-            清空
+            {t("context.clear")}
           </button>
         </div>
 
@@ -146,18 +154,20 @@ export function ContextInputPanel({
           onClick={() => fileInputRef.current?.click()}
           type="button"
         >
-          添加 TXT / MD / PDF 文本
+          {t("context.addFile")}
         </button>
 
         <section className="mt-4 flex min-h-0 flex-1 flex-col">
           <div className="flex items-center justify-between border-b border-[#232821] pb-2">
-            <p className="text-[11px] font-black uppercase text-[#6f5f35]">Sources</p>
+            <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+              {t("context.sources")}
+            </p>
             <span className="text-[11px] font-bold text-[#626a5b]">{sources.length}</span>
           </div>
 
           {sources.length === 0 ? (
             <div className="mt-3 border border-[#b8b0a0] bg-[#fffaf0] p-3 text-sm text-[#5f6259]">
-              暂无 Source。
+              {t("context.emptySources")}
             </div>
           ) : (
             <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-auto pr-1">
@@ -192,7 +202,7 @@ export function ContextInputPanel({
                         onClick={() => onDeleteSource(source.id)}
                         type="button"
                       >
-                        删除
+                        {t("context.delete")}
                       </button>
                     </div>
                     {source.metadata.fileName ? (

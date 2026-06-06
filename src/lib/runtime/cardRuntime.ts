@@ -9,6 +9,7 @@ import { normalizeKnowledgeObject, parseKnowledgeJson } from "./knowledgeObject"
 import type {
   Artifact,
   CaseRecord,
+  ExecutionMode,
   MethodCard,
   ModelSettings,
   Run,
@@ -32,11 +33,15 @@ export function validateRunInputs(
   card: MethodCard,
   sources: Source[],
   settings: ModelSettings,
+  mode: ExecutionMode,
   apiKey: string,
 ) {
   if (card.status !== "available") return "Selected card is not runnable in v0.1.";
   if (!card.promptChain) return "Selected card has no runtime contract.";
   if (sources.length === 0) return "Add at least one Source before running.";
+  if (mode === "localCli") {
+    return "Local CLI execution is a Coming Soon placeholder in v0.1. Switch to BYOK in Settings.";
+  }
   if (!settings.baseUrl.trim()) return "Base URL is required.";
   if (!settings.model.trim()) return "Model is required.";
   if (!apiKey.trim()) return "API Key is required for a real model call.";
@@ -123,7 +128,15 @@ export async function executeMethodCard({
   let rawOutputForError: string | undefined;
 
   try {
-    const validationError = validateRunInputs(card, sources, settings, apiKey);
+    const validationError = validateRunInputs(
+      card,
+      sources,
+      settings,
+      // executionMode is recorded in run.modelConfig; pass through "byok" as the
+      // runtime executes the model via Tauri command.
+      "byok",
+      apiKey,
+    );
     if (validationError) throw new Error(validationError);
     if (!card.promptChain) throw new Error("Selected card has no runtime contract.");
     const systemPrompt = run.promptSnapshot?.system ?? card.promptChain.system;

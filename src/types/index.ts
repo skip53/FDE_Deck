@@ -6,6 +6,18 @@ export type MethodCardStatus = "available" | "comingSoon";
 
 export type ArtifactType = "knowledgeObject" | "memoMarkdown" | "json";
 
+export type ExecutionMode = "byok" | "localCli";
+
+export type UiLanguage = "zh" | "en" | "ja";
+
+export type ProviderPreset = "openaiCompatible" | "openrouter" | "custom";
+
+export interface ProviderProfile {
+  preset: ProviderPreset;
+  label: string;
+  defaultBaseUrl: string;
+}
+
 export interface CaseRecord {
   id: string;
   title: string;
@@ -147,6 +159,12 @@ export interface ModelSettings {
   model: string;
   temperature: number;
   maxTokens?: number;
+}
+
+export interface ExecutionSettings {
+  mode: ExecutionMode;
+  provider: ProviderPreset;
+  language: UiLanguage;
 }
 
 export interface MethodCardPromptOverride {

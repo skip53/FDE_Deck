@@ -1,4 +1,5 @@
 import type { KnowledgeEdge, KnowledgeNode, SourceTraceSummary } from "../types";
+import { useTranslator } from "../lib/i18n";
 
 interface NodeInspectorProps {
   node?: KnowledgeNode;
@@ -18,11 +19,14 @@ function sourceTypeLabel(source: SourceTraceSummary) {
 }
 
 export function NodeInspector({ node, nodes, edges, sources }: NodeInspectorProps) {
+  const t = useTranslator();
   if (!node) {
     return (
       <aside className="border-l border-[#232821] bg-[#f5efe2] p-4 text-sm text-[#626a5b]">
-        <p className="text-[11px] font-black uppercase text-[#6f5f35]">Node Inspector</p>
-        <p className="mt-3 leading-6">Select a graph node to inspect its type, references, and relations.</p>
+        <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+          {t("artifact.inspectorTitle")}
+        </p>
+        <p className="mt-3 leading-6">{t("artifact.inspectorEmpty")}</p>
       </aside>
     );
   }
@@ -33,28 +37,38 @@ export function NodeInspector({ node, nodes, edges, sources }: NodeInspectorProp
 
   return (
     <aside className="min-h-0 overflow-auto border-l border-[#232821] bg-[#f5efe2] p-4">
-      <p className="text-[11px] font-black uppercase text-[#6f5f35]">Node Inspector</p>
+      <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+        {t("artifact.inspectorTitle")}
+      </p>
       <h3 className="mt-2 text-xl font-black leading-tight">{node.label}</h3>
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
         <div className="border border-[#d1c7b5] bg-[#fffaf0] p-2">
-          <span className="font-black uppercase text-[#6f5f35]">Type</span>
+          <span className="font-black uppercase text-[#6f5f35]">
+            {t("artifact.inspectorType")}
+          </span>
           <p className="mt-1 font-bold">{node.type}</p>
         </div>
         <div className="border border-[#d1c7b5] bg-[#fffaf0] p-2">
-          <span className="font-black uppercase text-[#6f5f35]">Confidence</span>
+          <span className="font-black uppercase text-[#6f5f35]">
+            {t("artifact.inspectorConfidence")}
+          </span>
           <p className="mt-1 font-bold">{formatConfidence(node.confidence)}</p>
         </div>
       </div>
 
       {node.description ? (
         <section className="mt-4">
-          <p className="text-[11px] font-black uppercase text-[#6f5f35]">Description</p>
+          <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+            {t("artifact.inspectorDescription")}
+          </p>
           <p className="mt-2 text-sm leading-6">{node.description}</p>
         </section>
       ) : null}
 
       <section className="mt-4">
-        <p className="text-[11px] font-black uppercase text-[#6f5f35]">Source Refs</p>
+        <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+          {t("artifact.inspectorSourceRefs")}
+        </p>
         {node.sourceRefs?.length ? (
           <div className="mt-2 space-y-2">
             {node.sourceRefs.map((ref, index) => {
@@ -78,12 +92,14 @@ export function NodeInspector({ node, nodes, edges, sources }: NodeInspectorProp
             })}
           </div>
         ) : (
-          <p className="mt-2 text-sm text-[#626a5b]">No source refs.</p>
+          <p className="mt-2 text-sm text-[#626a5b]">{t("artifact.inspectorNoSourceRefs")}</p>
         )}
       </section>
 
       <section className="mt-4">
-        <p className="text-[11px] font-black uppercase text-[#6f5f35]">Related Edges</p>
+        <p className="text-[11px] font-black uppercase text-[#6f5f35]">
+          {t("artifact.inspectorRelatedEdges")}
+        </p>
         {relatedEdges.length > 0 ? (
           <div className="mt-2 space-y-2">
             {relatedEdges.map((edge) => {
@@ -99,7 +115,7 @@ export function NodeInspector({ node, nodes, edges, sources }: NodeInspectorProp
             })}
           </div>
         ) : (
-          <p className="mt-2 text-sm text-[#626a5b]">No related edges.</p>
+          <p className="mt-2 text-sm text-[#626a5b]">{t("artifact.inspectorNoEdges")}</p>
         )}
       </section>
     </aside>
