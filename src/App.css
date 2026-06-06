@@ -88,3 +88,12 @@ input {
   background: #c49a32;
   color: #20251f;
 }
+
+.scrollbar-hide {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
+}

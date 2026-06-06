@@ -23,7 +23,6 @@ interface ArtifactWorkspaceProps {
   onSelectNode: (nodeId: string) => void;
   onNodePositionsChange: (updates: Array<{ id: string; position: KnowledgeNodePosition }>) => void;
   onExportMarkdown: () => void;
-  onExportJson: () => void;
   onCopyJson: () => void;
   onOpenSettings: () => void;
 }
@@ -90,7 +89,6 @@ export function ArtifactWorkspace({
   onSelectNode,
   onNodePositionsChange,
   onExportMarkdown,
-  onExportJson,
   onCopyJson,
   onOpenSettings,
 }: ArtifactWorkspaceProps) {
@@ -112,7 +110,7 @@ export function ArtifactWorkspace({
           {views.map((view) => (
             <button
               key={view.id}
-              className={`h-9 w-[58px] border text-[10px] font-black uppercase ${
+              className={`h-9 min-w-[52px] border px-2.5 text-[10px] font-bold uppercase leading-none tracking-tighter ${
                 activeView === view.id
                   ? "border-[#232821] bg-[#20251f] text-[#fffaf0]"
                   : "border-[#b8b0a0] bg-[#f5efe2] text-[#20251f]"
@@ -124,22 +122,13 @@ export function ArtifactWorkspace({
             </button>
           ))}
           <button
-            className="h-9 w-[44px] border border-[#232821] bg-[#f5efe2] text-[10px] font-black uppercase disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-9 min-w-[44px] border border-[#232821] bg-[#f5efe2] px-2.5 text-[10px] font-bold uppercase leading-none tracking-tighter disabled:cursor-not-allowed disabled:opacity-50"
             disabled={!artifact}
             onClick={onExportMarkdown}
             title="Export Markdown"
             type="button"
           >
             MD
-          </button>
-          <button
-            className="h-9 w-[52px] border border-[#232821] bg-[#f5efe2] text-[10px] font-black uppercase disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!artifact}
-            onClick={onExportJson}
-            title="Export JSON"
-            type="button"
-          >
-            JSON
           </button>
           <button
             className="flex h-9 w-9 items-center justify-center border border-[#232821] bg-[#f5efe2] text-[#20251f] transition hover:bg-[#20251f] hover:text-[#fffaf0]"

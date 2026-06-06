@@ -153,6 +153,12 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] Ontology prompt 强化（8 个 section 标题编号列表）后 Vite 构建通过。
 - [x] ContextInputPanel 底部 Selected Source 预览框已删除：移除黑色 `bg-[#20251f] max-h-[160px]` 预览条、Selected Source 标题、700 字符截断预览、空态占位文案以及未引用的局部变量 `selectedSource`。
 - [x] source 选中态视觉仍由 source 列表项的 `isSelected` 边框 + 阴影驱动，删除 Selected Source 预览框未影响选中行为。
+- [x] ArtifactWorkspace 顶栏已删除第二个 JSON 导出按钮（"MD" 之后的冗余 "JSON" 卡片），避免与 "Graph / Memo / Prop / JSON" 视图切换中的 JSON 视图标签视觉重复。
+- [x] ArtifactWorkspace 顶栏视图切换标签卡已完成重新设计：放弃固定 `w-[50px]` + `font-black` 组合（`font-black` 在 `text-[9px]` 下笔画过粗导致 "GRAPH" / "MEMO" / "JSON" 仍溢出卡片），改为内容驱动宽度 + 更细的字重：`min-w-[52px]` + `px-2.5` + `text-[10px] font-bold` + `leading-none tracking-tighter`，保证 4-5 字符标签完整收进卡片内部且左右各有 padding 呼吸空间。MD 导出按钮同步重构为 `min-w-[44px]` + `px-2.5` + `text-[10px] font-bold` + `leading-none tracking-tighter`。
+- [x] `onExportJson` prop / `handleExportJson` handler / `artifactToJson` exporter 已清理，无 TS6133 警告。
+- [x] JSON 文件下载入口已下线；用户仍可通过 JSON 视图内的 "Copy JSON" 按钮复制 Knowledge Object，或后续按需重新引入。
+- [x] Method Cartridge Rack 中部卡片列表（包含 Coming Soon 卡片）滚动条已隐藏：新增 `.scrollbar-hide` 工具类（`scrollbar-width: none` + `-ms-overflow-style: none` + `::-webkit-scrollbar { display: none }` 三端兼容），应用到 `MethodCartridgeRack` 主滚动 section；保留 `overflow-auto` 与滚轮 / 触摸板 / 键盘上下方向键的滚动能力。
+- [x] `.scrollbar-hide` 工具类已落到 `src/App.css`，未来可复用到其他需要隐藏滚动条但保留滚动行为的滚动容器。
 
 ## 已验证
 
@@ -268,6 +274,14 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] 本轮 Ontology prompt 强化（8 个 section 标题编号列表）后 Vite 构建通过。
 - [x] 本轮删除 Selected Source 预览框后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 未使用变量警告。
 - [x] 本轮删除 Selected Source 预览框后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 863ms。
+- [x] 本轮删除第二个 JSON 导出按钮 + 缩小视图切换标签后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] 本轮删除第二个 JSON 导出按钮 + 缩小视图切换标签后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 814ms。
+- [x] 本轮视图切换标签宽度回调到 `w-[50px]` 后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] 本轮视图切换标签宽度回调到 `w-[50px]` 后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 940ms。
+- [x] 本轮视图切换标签内容驱动重构后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] 本轮视图切换标签内容驱动重构后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 847ms。
+- [x] 本轮 Method Cartridge Rack 滚动条隐藏后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] 本轮 Method Cartridge Rack 滚动条隐藏后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 842ms。
 
 ## 未验证 / 剩余风险
 
@@ -287,6 +301,7 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [ ] PDF 文本抽取是轻量本地实现，不支持扫描 PDF 或多数压缩文本流。
 - [ ] 未实现 API Key 持久化；若后续需要，必须单独确认并优先使用安全存储方案。
 - [ ] 本轮 Selected Source 预览框删除未跑浏览器端到端验证，需用户本地启动 `npm run tauri dev` 确认左侧栏底部黑色预览条已消失、source 列表选中边框 + 阴影仍正常。
+- [ ] 本轮视图切换标签重构（`min-w-[52px]` + `px-2.5` + `text-[10px] font-bold` + `tracking-tighter`）后未跑浏览器视觉确认，需用户本地启动应用确认 "GRAPH" / "MEMO" / "PROP" / "JSON" 4-5 字符标签完整收进卡片内部，且左右有 padding 呼吸空间。
 
 ## 下一步最佳动作
 

@@ -9,7 +9,6 @@ import {
   methodCards,
 } from "./lib/cards/methodCards";
 import {
-  artifactToJson,
   buildMemoMarkdown,
   downloadTextFile,
   knowledgeObjectToJson,
@@ -454,20 +453,6 @@ function App() {
     }
   }, [caseRecord.title, selectedArtifact, selectedRun]);
 
-  const handleExportJson = useCallback(() => {
-    if (!selectedArtifact) return;
-    try {
-      downloadTextFile(
-        makeExportFileName(caseRecord.title, selectedRun, "json"),
-        artifactToJson(selectedArtifact),
-        "application/json;charset=utf-8",
-      );
-      setNotice("JSON exported.");
-    } catch (error) {
-      setNotice(`JSON export failed: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }, [caseRecord.title, selectedArtifact, selectedRun]);
-
   const handleCopyJson = useCallback(async () => {
     if (!selectedArtifact) return;
     const json = knowledgeObjectToJson(selectedArtifact.knowledgeObject);
@@ -549,7 +534,6 @@ function App() {
           onSelectNode={setSelectedNodeId}
           onNodePositionsChange={handleGraphNodePositionsChange}
           onExportMarkdown={handleExportMarkdown}
-          onExportJson={handleExportJson}
           onCopyJson={handleCopyJson}
           onOpenSettings={() => setIsSettingsOpen(true)}
         />

@@ -1,4 +1,4 @@
-import type { Artifact, Run, UniversalKnowledgeObject } from "../../types";
+import type { Run, UniversalKnowledgeObject } from "../../types";
 
 function safeFilePart(value: string) {
   return value
@@ -88,10 +88,6 @@ export function makeExportFileName(
   const title = safeFilePart(caseTitle) || "case";
   const time = run ? timestampPart(run.startedAt) : timestampPart(new Date().toISOString());
   return `${title}-${time}.${extension}`;
-}
-
-export function artifactToJson(artifact: Artifact) {
-  return JSON.stringify(artifact, null, 2);
 }
 
 export function knowledgeObjectToJson(knowledgeObject: UniversalKnowledgeObject) {

@@ -122,7 +122,7 @@ export function MethodCartridgeRack({
         <h2 className="mt-2 text-2xl font-black leading-none">Pixel Knowledge Lab</h2>
       </div>
 
-      <section className="min-h-0 flex-1 overflow-auto p-4">
+      <section className="scrollbar-hide min-h-0 flex-1 overflow-auto p-4">
         <div className="mb-2 flex items-center justify-between">
           <p className="text-[11px] font-black uppercase text-[#b2c8b7]">Cards</p>
           <span className="text-[11px] font-bold uppercase text-[#aeb5aa]">{sourcesCount} sources</span>
