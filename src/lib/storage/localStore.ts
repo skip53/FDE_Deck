@@ -16,6 +16,7 @@ export interface StoredWorkspaceState {
   artifacts: Artifact[];
   settings: ModelSettings;
   methodCardOverrides: MethodCardPromptOverride[];
+  methodCardOrder?: string[];
   selectedRunId?: string;
 }
 

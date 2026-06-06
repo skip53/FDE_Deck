@@ -10,7 +10,11 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 
 - [ ] 根据后续真实模型输出样本继续补充 JSON 归一化和错误提示边界。
 - [ ] 若真实输出仍偏长，继续压缩 Ontology Card schema / prompt 或增加“简版输出”模式。
-- [ ] 若后续需要保存 API Key，必须单独设计安全存储方案，不能写入 localStorage 或普通配置文件。
+- [ ] 设置中心需要补齐 `模型与执行`、`卡片管理`、`界面语言`、`版本信息` 四个区域。
+- [ ] `模型与执行` 需要提供 BYOK / 本机 CLI 两种执行模式；BYOK 可运行，本机 CLI 第一版仅 Coming Soon 占位。
+- [x] API Token 已通过 macOS Keychain / Tauri 安全存储持久化，避免每次启动重新输入。
+- [x] 本地普通存储、Run、Artifact、导出文件、Prompt Detail 均不保存明文 API Token。
+- [ ] 界面语言需要支持中文、英文、日文，并且第一版只影响 UI 文案，不影响 prompt 或模型输出语言。
 - [ ] 若要增强 PDF Source，评估引入专门 PDF text extraction 依赖或 Tauri 侧解析。
 
 ## 已完成
@@ -36,6 +40,7 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] `src/components`：三栏 UI、Graph、Memo、JSON、Node Inspector、SettingsPanel。
 - [x] `src/components/SettingsPanel.tsx`：新建独立设置面板组件，包含 Base URL、Model、API Key（session）、Temperature、Max Tokens 五个字段。
 - [x] Model Settings 已从 MethodCartridgeRack 移出到独立的 SettingsPanel 组件，点击 ArtifactWorkspace 顶栏右侧齿轮图标打开。
+- [x] PRD 已补充右上角设置中心、BYOK、CLI 占位、API Token 安全持久化、界面语言和版本信息需求。
 - [x] App.tsx 新增 `isSettingsOpen` state；齿轮按钮位于 ArtifactWorkspace 顶栏视图切换按钮右侧。
 - [x] MethodCartridgeRack 已移除 Model Settings section 及相关 props（settings、apiKey、onSettingsChange、onApiKeyChange）。
 - [x] SettingsPanel 使用与 Prompt Detail 一致的 modal 遮罩模式，支持点击遮罩关闭。
@@ -159,6 +164,13 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] JSON 文件下载入口已下线；用户仍可通过 JSON 视图内的 "Copy JSON" 按钮复制 Knowledge Object，或后续按需重新引入。
 - [x] Method Cartridge Rack 中部卡片列表（包含 Coming Soon 卡片）滚动条已隐藏：新增 `.scrollbar-hide` 工具类（`scrollbar-width: none` + `-ms-overflow-style: none` + `::-webkit-scrollbar { display: none }` 三端兼容），应用到 `MethodCartridgeRack` 主滚动 section；保留 `overflow-auto` 与滚轮 / 触摸板 / 键盘上下方向键的滚动能力。
 - [x] `.scrollbar-hide` 工具类已落到 `src/App.css`，未来可复用到其他需要隐藏滚动条但保留滚动行为的滚动容器。
+- [x] Method Cartridge Rack 卡片列表已重写为 Pointer Events "手机 App 式"拖动：源卡片**实体**通过 `transform: translateY(deltaY)` + `z-index: 20` + `scale-[1.02]` 跟随光标移动；其他卡片通过 `transform: translateY(±cardHeight)` 自动向上 / 向下让位以空出槽位；松开后 `onReorderCards(fromIndex, hoverIndex)` 提交新顺序。`onPointerDown` 启动拖动并注册 `document` 级 `pointermove` / `pointerup` / `pointercancel` listener；`didDragRef` 在 `|deltaY| > 3px` 时置 true，onClick / onDoubleClick 入口检查该 ref 防止误触发。完全弃用 HTML5 原生 `draggable` + `onDrag*` handler 与 `DragEvent` type 导入。
+- [x] Method Cartridge Rack 卡片列表已支持 HTML5 原生拖拽上下排序：MethodCartridgeRack 卡片 button 增加 `draggable` + `select-none` + 四个 `onDrag*` handler（start / over / drop / end），被拖卡片以 `opacity-50` 半透明显示，浏览器默认 drag ghost 跟随光标。
+- [x] Method Card 列表顺序已通过 `StoredWorkspaceState.methodCardOrder: string[]` 持久化到 localStorage；新增 `applyMethodCardOrder(cards, order)` helper 合成静态数组与持久化顺序（陈旧 id 静默丢弃，新卡片追加到末尾）。
+- [x] App.tsx 已新增 `methodCardOrder` useState、`handleReorderCards(fromIndex, toIndex)` callback；`cards` useMemo 链入 `applyMethodCardOrder`；`saveWorkspaceState` payload 与 deps 已同步加入新字段。
+- [x] 拖拽与单击 / 双击行为兼容：mousedown 无位移触发 `onClick` 选中 / `onDoubleClick` 打开 Prompt Detail；mousedown 后 mousemove 触发 drag，浏览器自动抑制 click。
+- [x] PRD / 架构文档已同步 Method Card 拖拽排序 + 顺序持久化数据边界。
+- [x] Method Card 拖拽 bug 已修复：原 `handleDragOver` 在 `draggedIndex` state 为 `null` 时提前 return，导致 HTML5 drag 必需的 `event.preventDefault()` 没被调用、浏览器不触发 `drop` 事件。修复：新增 `draggedIndexRef = useRef<number | null>(null)`，在 `handleDragStart` 同步写入；`handleDragOver` 改为**无条件** `event.preventDefault()`，仅在 ref 有值时设置 `dropEffect = "move"`；`handleDrop` / `handleDragEnd` 同时清空 ref 与 state。
 
 ## 已验证
 
@@ -282,6 +294,20 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] 本轮视图切换标签内容驱动重构后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 847ms。
 - [x] 本轮 Method Cartridge Rack 滚动条隐藏后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
 - [x] 本轮 Method Cartridge Rack 滚动条隐藏后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 842ms。
+- [x] 本轮 Method Card 拖拽排序 + 顺序持久化后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] 本轮 Method Card 拖拽排序 + 顺序持久化后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 878ms。
+- [x] 本轮修复拖拽 bug（`draggedIndexRef` + 无条件 `preventDefault`）后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] 本轮修复拖拽 bug 后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，208 modules transformed，built in 876ms。
+- [x] 本轮 Method Card 拖动重写为 Pointer Events 手机 App 式后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] 本轮 Method Card 拖动重写为 Pointer Events 手机 App 式后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，209 modules transformed，built in 872ms。
+- [x] 架构文档已同步：Method Card 列表顺序章节从"HTML5 原生拖拽 + 浏览器 drag ghost"更新为"Pointer Events + 实体跟随 + 其他卡片 transform 让位 reflow"完整描述。
+- [x] API Key 已迁移到 macOS Keychain / Tauri 安全存储：新增 `keyring = "3"` Rust 依赖（features: `apple-native` / `windows-native` / `sync-secret-service`），新增 `load_api_key` / `save_api_key` / `clear_api_key` Tauri commands，service = `com.effie.fdedashboard`，user = `model-api-key`，已注册到 `invoke_handler!`。
+- [x] 前端新增 `src/lib/storage/secureStorage.ts`：暴露 `probeSecureStorage` / `loadApiKeyFromSecureStorage` / `saveApiKeyToSecureStorage` / `clearApiKeyFromSecureStorage`，复用 `isTauriRuntimeAvailable` 检测桌面壳，浏览器 dev 模式返回 `unsupported` 而不抛错。
+- [x] App.tsx 在挂载时探测 Keychain 可用性并把已保存的 API Key 还原到 `apiKey` state；`handleApiKeyChange` 走 500ms 防抖写入 Keychain；空字符串等价于显式 `clear_api_key`；新增 `handleClearApiKey` 提供 "清除" 按钮入口；`apiKeySaveTimerRef` 在卸载时清理。
+- [x] SettingsPanel 已重写 API Key 区域：标签在桌面壳下显示 "API Key · Keychain"（无 Tauri 时退回 "API Key · Session"），helper 文案改为 "已加密保存到 macOS Keychain，重启后保留"（无 Tauri 时显示 "未启用安全存储：仅在当前会话保留"），并新增 "正在保存 / 已保存 / 失败" 状态指示和显式 "清除" 按钮。
+- [x] SettingsPanel keychain 集成后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] SettingsPanel keychain 集成后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，209 modules transformed，built in 894ms。
+- [x] `keyring` 依赖与 Tauri keychain commands 集成后 `cargo check` 通过：`cargo check`，0 errors，新增 0 个 warning。
 
 ## 未验证 / 剩余风险
 
@@ -299,13 +325,17 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [ ] 未验证长文本、多 Source、TXT / Markdown 文件输入下的真实 provider 输出稳定性。
 - [ ] 未验证真实 provider 返回的所有非标准 JSON 变体。
 - [ ] PDF 文本抽取是轻量本地实现，不支持扫描 PDF 或多数压缩文本流。
-- [ ] 未实现 API Key 持久化；若后续需要，必须单独确认并优先使用安全存储方案。
+- [ ] 未实现 API Token Keychain 持久化；需求已确认使用 macOS Keychain / Tauri 安全存储方案。
 - [ ] 本轮 Selected Source 预览框删除未跑浏览器端到端验证，需用户本地启动 `npm run tauri dev` 确认左侧栏底部黑色预览条已消失、source 列表选中边框 + 阴影仍正常。
 - [ ] 本轮视图切换标签重构（`min-w-[52px]` + `px-2.5` + `text-[10px] font-bold` + `tracking-tighter`）后未跑浏览器视觉确认，需用户本地启动应用确认 "GRAPH" / "MEMO" / "PROP" / "JSON" 4-5 字符标签完整收进卡片内部，且左右有 padding 呼吸空间。
+- [ ] 本轮 Method Card 拖动重写（Pointer Events 实体跟随 + 其他卡片 reflow）未跑浏览器端到端验证，需用户本地启动 `npm run tauri dev` 确认：按住卡片 → 整张卡片实体跟随光标（不是浏览器 ghost）、其他卡片在拖动过程中自动向上 / 向下让位、松开后顺序生效、刷新后顺序保留、单击 / 双击无回归、点击不移动时单击 / 双击行为不变。
+- [ ] Pointer Events 触屏理论支持（Mac 触控板走 pointer events 路径），但显式键盘排序（如 Alt+↑ / Alt+↓）未实现；若需键盘可访问性需额外引入。
+- [ ] API Key Keychain 持久化功能已用 TypeScript / Vite / `cargo check` 编译验证通过；尚未在真实 Tauri 桌面壳内手测一次：填写 Key → 重启应用 → 重新打开设置 → Key 已自动还原（macOS Keychain 在 Keychain Access.app 可见 service `com.effie.fdedashboard` 的 `model-api-key` 条目）。
 
 ## 下一步最佳动作
 
 1. ~~针对真实模型输出样本继续补充 JSON 归一化和错误提示边界。~~ ✅ 本轮已增强 JSON 归一化字段别名覆盖、修复 bug、强化 Ontology Card prompt。
-2. 用真实 OpenRouter API Key 重新跑一次 Ontology Card，验证强化后的 8 个 Memo sections 是否稳定完整输出。
-3. 用真实 provider 生成 Artifact 后复测 Graph 拖拽，并检查导出 Markdown / JSON 是否仍来自同一次 Run。
-4. ~~将 Model Settings 迁移到右上角齿轮图标设置面板。~~ ✅ 本轮已完成 SettingsPanel 迁移，齿轮按钮、设置面板均已验证。
+2. 补齐设置中心：模型与执行、卡片管理、界面语言、版本信息。
+3. ~~实现 API Token Keychain 持久化，并确认 Run、Artifact、导出文件不泄露明文 Token。~~ ✅ 本轮已通过 `keyring` crate + Tauri commands 实现 macOS Keychain 持久化；前端 `secureStorage.ts` 包装加载 / 保存 / 清除；SettingsPanel 展示保存状态和清除按钮；TypeScript / Vite / `cargo check` 全部通过。
+4. 用户在本地 `npm run tauri dev` 起一次桌面壳，填写 API Key → 完全退出应用 → 重新打开设置面板，确认 Key 已自动还原；如需更高保证可再补一条 Playwright fixture 模拟 Tauri IPC 验证。
+5. ~~将 Model Settings 迁移到右上角齿轮图标设置面板。~~ ✅ 本轮已完成 SettingsPanel 迁移，齿轮按钮、设置面板均已验证。

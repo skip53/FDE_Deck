@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArtifactWorkspace, type ArtifactView } from "./components/ArtifactWorkspace";
 import { ContextInputPanel } from "./components/ContextInputPanel";
 import { MethodCartridgeRack } from "./components/MethodCartridgeRack";
-import { SettingsPanel } from "./components/SettingsPanel";
+import { SettingsPanel, type ApiKeySaveState } from "./components/SettingsPanel";
 import {
+  applyMethodCardOrder,
   applyMethodCardPromptOverrides,
   getDefaultMethodCard,
   methodCards,
@@ -26,6 +27,11 @@ import {
   saveWorkspaceState,
   type StoredWorkspaceState,
 } from "./lib/storage/localStore";
+import {
+  clearApiKeyFromSecureStorage,
+  probeSecureStorage,
+  saveApiKeyToSecureStorage,
+} from "./lib/storage/secureStorage";
 import type {
   Artifact,
   CaseRecord,
@@ -167,6 +173,9 @@ function App() {
   const [methodCardOverrides, setMethodCardOverrides] = useState<MethodCardPromptOverride[]>(
     initialState.methodCardOverrides,
   );
+  const [methodCardOrder, setMethodCardOrder] = useState<string[]>(
+    initialState.methodCardOrder ?? [],
+  );
   const [selectedRunId, setSelectedRunId] = useState<string | undefined>(
     initialState.selectedRunId,
   );
@@ -180,11 +189,19 @@ function App() {
   const [apiKey, setApiKey] = useState("");
   const [notice, setNotice] = useState("");
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [secureStorageAvailable, setSecureStorageAvailable] = useState(false);
+  const [apiKeySaveState, setApiKeySaveState] = useState<ApiKeySaveState>("idle");
+  const [apiKeySaveError, setApiKeySaveError] = useState<string | undefined>();
+  const apiKeySaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const interruptedRunIds = useMemo(() => new Set<string>(), []);
 
   const cards = useMemo(
-    () => applyMethodCardPromptOverrides(methodCards, methodCardOverrides),
-    [methodCardOverrides],
+    () =>
+      applyMethodCardOrder(
+        applyMethodCardPromptOverrides(methodCards, methodCardOverrides),
+        methodCardOrder,
+      ),
+    [methodCardOrder, methodCardOverrides],
   );
 
   const selectedCard = useMemo(
@@ -234,6 +251,40 @@ function App() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const probe = await probeSecureStorage();
+        if (cancelled) return;
+        setSecureStorageAvailable(probe.status !== "unsupported");
+        if (probe.apiKey) {
+          setApiKey(probe.apiKey);
+          setApiKeySaveState("saved");
+        }
+      } catch (error) {
+        if (cancelled) return;
+        setNotice(
+          `Failed to load API key from secure storage: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (apiKeySaveTimerRef.current) {
+        clearTimeout(apiKeySaveTimerRef.current);
+        apiKeySaveTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     try {
       const persistableRuns = getPersistableRuns(runs);
       saveWorkspaceState({
@@ -243,6 +294,7 @@ function App() {
         artifacts,
         settings,
         methodCardOverrides,
+        methodCardOrder,
         selectedRunId: persistableRuns.some((run) => run.id === selectedRunId)
           ? selectedRunId
           : undefined,
@@ -250,7 +302,16 @@ function App() {
     } catch (error) {
       setNotice(`Local save failed: ${error instanceof Error ? error.message : String(error)}`);
     }
-  }, [artifacts, caseRecord, methodCardOverrides, runs, selectedRunId, settings, sources]);
+  }, [
+    artifacts,
+    caseRecord,
+    methodCardOverrides,
+    methodCardOrder,
+    runs,
+    selectedRunId,
+    settings,
+    sources,
+  ]);
 
   useEffect(() => {
     const nodes = selectedArtifact?.knowledgeObject.nodes ?? [];
@@ -270,6 +331,68 @@ function App() {
       updatedAt: nowIso(),
     }));
   }, []);
+
+  const handleApiKeyChange = useCallback(
+    (value: string) => {
+      setApiKey(value);
+      setApiKeySaveError(undefined);
+
+      if (!secureStorageAvailable) {
+        setApiKeySaveState("idle");
+        return;
+      }
+
+      if (apiKeySaveTimerRef.current) {
+        clearTimeout(apiKeySaveTimerRef.current);
+      }
+
+      setApiKeySaveState("saving");
+      const trimmed = value;
+      apiKeySaveTimerRef.current = setTimeout(() => {
+        const promise = trimmed
+          ? saveApiKeyToSecureStorage(trimmed)
+          : clearApiKeyFromSecureStorage();
+
+        promise
+          .then(() => {
+            setApiKeySaveState("saved");
+            setApiKeySaveError(undefined);
+          })
+          .catch((error) => {
+            setApiKeySaveState("error");
+            setApiKeySaveError(
+              error instanceof Error ? error.message : String(error),
+            );
+          });
+      }, 500);
+    },
+    [secureStorageAvailable],
+  );
+
+  const handleClearApiKey = useCallback(() => {
+    if (apiKeySaveTimerRef.current) {
+      clearTimeout(apiKeySaveTimerRef.current);
+      apiKeySaveTimerRef.current = null;
+    }
+    setApiKey("");
+    setApiKeySaveState(secureStorageAvailable ? "saving" : "idle");
+    setApiKeySaveError(undefined);
+
+    if (!secureStorageAvailable) {
+      setApiKeySaveState("idle");
+      return;
+    }
+
+    clearApiKeyFromSecureStorage()
+      .then(() => {
+        setApiKeySaveState("saved");
+        setApiKeySaveError(undefined);
+      })
+      .catch((error) => {
+        setApiKeySaveState("error");
+        setApiKeySaveError(error instanceof Error ? error.message : String(error));
+      });
+  }, [secureStorageAvailable]);
 
   const handleAddTextSource = useCallback((type: DraftSourceType) => {
     const content = draftText.trim();
@@ -374,6 +497,22 @@ function App() {
       return true;
     },
     [],
+  );
+
+  const handleReorderCards = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      if (fromIndex === toIndex) return;
+      setMethodCardOrder(() => {
+        const orderedIds = cards.map((card) => card.id);
+        if (fromIndex < 0 || fromIndex >= orderedIds.length) return orderedIds;
+        if (toIndex < 0 || toIndex >= orderedIds.length) return orderedIds;
+        const next = [...orderedIds];
+        const [moved] = next.splice(fromIndex, 1);
+        next.splice(toIndex, 0, moved);
+        return next;
+      });
+    },
+    [cards],
   );
 
   const handleRun = useCallback(async () => {
@@ -522,6 +661,7 @@ function App() {
           onSelectRun={handleSelectRun}
           onRun={handleRun}
           onMarkRunInterrupted={handleMarkRunInterrupted}
+          onReorderCards={handleReorderCards}
         />
 
         <ArtifactWorkspace
@@ -544,8 +684,12 @@ function App() {
           settings={settings}
           apiKey={apiKey}
           selectedCard={selectedCard}
+          secureStorageAvailable={secureStorageAvailable}
+          apiKeySaveState={apiKeySaveState}
+          apiKeySaveError={apiKeySaveError}
           onSettingsChange={setSettings}
-          onApiKeyChange={setApiKey}
+          onApiKeyChange={handleApiKeyChange}
+          onClearApiKey={handleClearApiKey}
           onClose={() => setIsSettingsOpen(false)}
         />
       )}

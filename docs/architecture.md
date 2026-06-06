@@ -142,14 +142,40 @@ Tauri Rust 层负责：
 - Artifact JSON、Memo、Graph 数据
 - Settings 中的非敏感配置
 - Method Card 本地 prompt override
+- Method Card 列表显示顺序（`StoredWorkspaceState.methodCardOrder: string[]`，按 card id 排列；缺省时回退到静态数组顺序）
+
+API Token 不写入 localStorage、不写入普通配置文件、不出现在 Run、Artifact、导出文件或 Prompt Detail 中；它通过 Rust `keyring` crate（`keyring = "3"`，features: `apple-native` / `windows-native` / `sync-secret-service`）写入操作系统原生安全存储（macOS Keychain / Windows Credential Manager / Linux Secret Service）。Tauri 侧提供三个 commands：
+
+- `load_api_key() -> String`：读取已保存的 Key；不存在时返回空串；错误透传为可读字符串。
+- `save_api_key(api_key: String)`：写入 Key；空串等价于删除（`delete_credential`），便于在 UI 中通过清空输入框移除。
+- `clear_api_key()`：显式删除 Keychain 条目。
+
+keychain entry 固定为 service `com.effie.fdedashboard` / user `model-api-key`。前端通过 `src/lib/storage/secureStorage.ts` 包装该三个 commands，并在 `isTauriRuntimeAvailable()` 为 false（普通 `npm run dev` 浏览器会话）时返回 `unsupported` 状态、跳过持久化以避免误报。SettingsPanel 在桌面壳下显示 "API Key · Keychain" + "已加密保存到 macOS Keychain，重启后保留" + 实时 "正在保存 / 已保存 / 失败" 状态指示 + 显式 "清除" 按钮；浏览器会话下退回 "API Key · Session" 提示。
 
 前端应提供基础 Run History 切换能力。选中历史 Run 后，Artifact Workspace 通过 `outputArtifactId` 读取对应 Artifact；Graph、Memo、JSON 和 Inspector 仍然来自同一个 `UniversalKnowledgeObject`。
 
 Inspector 的来源目录由当前 Source 列表和选中 Run 的 `inputSnapshot.sources` 合成；当两者包含同一 sourceId 时，优先使用 Run snapshot，保证历史 Artifact 在 Source 被删除或重命名后仍可追溯到运行当时的来源标题和元数据。
 
-API Key 不应写入仓库。
+## Method Card 列表顺序
 
-是否持久化 API Key 需要单独确认，默认仅保存在会话状态或本机安全存储方案中。
+`StoredWorkspaceState.methodCardOrder: string[]` 记录 Method Cartridge Rack 中卡片的当前显示顺序。`applyMethodCardOrder(cards, order)` 将静态 `methodCards` 数组与持久化顺序合成：
+
+- `order` 为空时直接返回原始 `cards`（保持 Ontology 在第一位的新用户默认值）。
+- 按 `order` 中的 id 顺序重组 `cards`；不在静态数组中的陈旧 id 静默丢弃。
+- 任何不在 `order` 中的新卡片追加到末尾，保证对老用户仍可见可选择。
+
+Method Cartridge Rack 容器自身位置固定；只有内部卡片顺序可由用户通过 **Pointer Events** 实现的"手机 App 式"拖动调整：源卡片**实体**跟随光标移动（`transform: translateY(deltaY)` + `z-index: 20` + `scale-[1.02]`），其他卡片通过 `transform: translateY(±cardHeight)` 自动向上 / 向下让位以空出槽位；松开后 `onReorderCards(fromIndex, hoverIndex)` 提交新顺序并通过 `methodCardOrder` 持久化。
+
+**实现要点：**
+- `onPointerDown` 卡片 button：测量 `cardHeightRef`、记录 `dragStartYRef`、清零 `didDragRef`、注册 `document` 级 `pointermove` / `pointerup` / `pointercancel` listener
+- `document` `pointermove`：`deltaY = event.clientY - dragStartYRef.current`；`hoverIndex = clamp(fromIndex + round(deltaY / cardHeight), 0, length-1)`；当 `|deltaY| > 3px` 时置 `didDragRef = true`
+- `document` `pointerup` / `pointercancel`：提交 reorder、清空 state/refs、移除 listener；`setTimeout(0)` 延后清零 `didDragRef`
+- 卡片 button 的 `onClick` / `onDoubleClick` 入口先检查 `didDragRef.current`，是 true 则 return，避免拖动后 onClick 误触发
+- 视觉过渡：`transition: transform 180ms cubic-bezier(0.2, 0, 0, 1)`；松开后 `deltaY` 归零，卡片回到目标槽位，其他卡片让位 transform 归零
+
+完全弃用 HTML5 原生 `draggable` + `onDragStart/Over/Drop/End`，避免浏览器 drag ghost 与源卡片位置不一致、drop 事件依赖 `preventDefault` 时序等限制。
+
+API Key 不写入仓库、不写入 localStorage、不写入普通配置文件；写入 macOS Keychain（`keyring` crate + Tauri commands）由本节 "本地保存" 段落描述。
 
 ## 文件处理
 

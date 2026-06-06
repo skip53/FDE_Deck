@@ -1,6 +1,14 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+const KEYRING_SERVICE: &str = "com.effie.fdedashboard";
+const KEYRING_API_KEY_USER: &str = "model-api-key";
+
+fn keyring_entry() -> Result<keyring::Entry, String> {
+    keyring::Entry::new(KEYRING_SERVICE, KEYRING_API_KEY_USER)
+        .map_err(|err| format!("Failed to open macOS Keychain entry: {err}"))
+}
+
 #[derive(Debug, Deserialize, Serialize)]
 struct ChatMessage {
     role: String,
@@ -236,6 +244,42 @@ async fn chat_completion(request: ChatCompletionRequest) -> Result<ChatCompletio
     })
 }
 
+#[tauri::command]
+fn load_api_key() -> Result<String, String> {
+    let entry = keyring_entry()?;
+    match entry.get_password() {
+        Ok(password) => Ok(password),
+        Err(keyring::Error::NoEntry) => Ok(String::new()),
+        Err(err) => Err(format!("Failed to read API key from macOS Keychain: {err}")),
+    }
+}
+
+#[tauri::command]
+fn save_api_key(api_key: String) -> Result<(), String> {
+    let entry = keyring_entry()?;
+    if api_key.is_empty() {
+        match entry.delete_credential() {
+            Ok(()) => Ok(()),
+            Err(keyring::Error::NoEntry) => Ok(()),
+            Err(err) => Err(format!("Failed to clear API key from macOS Keychain: {err}")),
+        }
+    } else {
+        entry
+            .set_password(&api_key)
+            .map_err(|err| format!("Failed to save API key to macOS Keychain: {err}"))
+    }
+}
+
+#[tauri::command]
+fn clear_api_key() -> Result<(), String> {
+    let entry = keyring_entry()?;
+    match entry.delete_credential() {
+        Ok(()) => Ok(()),
+        Err(keyring::Error::NoEntry) => Ok(()),
+        Err(err) => Err(format!("Failed to clear API key from macOS Keychain: {err}")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::build_chat_completions_endpoint;
@@ -277,7 +321,12 @@ mod tests {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![chat_completion])
+        .invoke_handler(tauri::generate_handler![
+            chat_completion,
+            load_api_key,
+            save_api_key,
+            clear_api_key
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

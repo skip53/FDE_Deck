@@ -47,12 +47,15 @@ Playground 是一个方法论运行台。
 1. 左侧是 Context Input Panel。
 2. 中间是 Method Cartridge Rack。
 3. 右侧是 Artifact Workspace。
+4. 右上角是全局设置入口。
 
 左侧用于输入文本、上传资料和查看 Source。
 
 中间用于选择 Ontology、Tractatus、FDE、Product Analysis 等方法论卡片。
 
 右侧用于展示 Graph、Memo、Prop/Table 和节点详情。
+
+右上角齿轮按钮用于打开设置中心，管理模型、执行模式、卡片、界面语言和版本信息。
 
 ## 核心对象
 
@@ -72,7 +75,7 @@ Playground 是一个方法论运行台。
 1. 用户进入 Playground 主界面。
 2. 用户输入一段复杂文本，或添加 TXT / Markdown / PDF 文本资料。
 3. 用户选择 Ontology Card。
-4. 用户配置 Base URL、Model 和 API Key。
+4. 用户通过右上角设置中心配置 BYOK 模型。
 5. 用户点击 Run。
 6. 系统生成结构化 JSON。
 7. 系统将结果展示为 Graph 和 Memo。
@@ -110,10 +113,12 @@ Playground 是一个方法论运行台。
 - 用户编辑后点击 `保存`，保存后的提示词成为该卡片后续运行使用的当前版本。
 - 保存后用户可以重新选中该卡片并点击 Run，用更新后的提示词重新执行。
 - 第一版优先支持 Ontology Card 的提示词编辑。
-- Prompt Detail 面板只展示卡片定义和 prompt 模板，不展示 API Key 等敏感运行配置。
+- Prompt Detail 面板只展示卡片定义和 prompt 模板，不展示 API Token 等敏感运行配置。
+- 中间卡片栏不再放置 Base URL、Model、API Token、Temperature、Max Tokens 等模型配置。
 - 点击 Run 执行当前卡片。
 - 显示运行中、成功、失败状态。
 - 显示基础 Run History，用户可以切换已保存 Run 并查看对应 Artifact。
+- 用户可以通过拖拽 Method Card 调整卡片在列表中的显示顺序；新的顺序持久保存到本地，刷新或重启应用后仍保留。Method Cartridge Rack 容器自身位置固定，只是内部卡片顺序可变。
 
 第一版只允许一次运行一张卡片。
 
@@ -170,15 +175,53 @@ Graph View 交互要求：
 
 Prop View 第一版只做轻量表格查看，不做完整命题编辑、筛选、导出或高级验证流程。
 
-## 模型设置
+## 设置中心
 
-系统需要提供模型设置：
+设置中心由右上角齿轮按钮打开。
 
+设置中心需要包含：
+
+- 模型与执行
+- 卡片管理
+- 界面语言
+- 版本信息
+
+模型与执行需要支持：
+
+- 执行模式
+- Provider
 - Base URL
 - Model
-- API Key
+- API Token
 - Temperature
 - Max Tokens（可选，留空时使用当前 Method Card 的推荐输出上限）
+
+执行模式包括：
+
+- BYOK：用户输入自己的 OpenAI-compatible / OpenRouter API 配置，第一版真实可运行。
+- 本机 CLI：第一版只展示为 Coming Soon，不执行真实 CLI。
+
+卡片管理需要支持：
+
+- 查看 Method Card 列表。
+- 查看卡片 Prompt Detail。
+- 编辑并保存 Method Card prompt override。
+- 第一版优先支持 Ontology Card 的 prompt 编辑。
+
+界面语言需要支持：
+
+- 中文
+- 英文
+- 日文
+
+界面语言只影响 UI 文案，不自动改变 prompt 或模型输出语言。
+
+版本信息需要展示：
+
+- 应用名称
+- 应用版本
+- 当前运行环境
+- 当前配置摘要
 
 模型调用使用 OpenAI-compatible `/v1/chat/completions`。
 
@@ -187,6 +230,12 @@ Prop View 第一版只做轻量表格查看，不做完整命题编辑、筛选�
 如果模型返回了内容但 JSON 解析失败，系统需要展示错误原因和 raw output 截断预览，帮助用户判断是输出截断、非 JSON、code fence 异常还是 schema 漂移。
 
 当用户填写 Max Tokens 时，系统需要在运行前校验其为正整数，并在 Run 的 modelConfig 中记录本次实际使用的输出上限。
+
+API Token 保存后，用户重启应用不需要重复输入。
+
+API Token 必须使用 macOS Keychain / Tauri 安全存储等本机安全存储方案，不允许写入 localStorage、Run、Artifact、导出文件、Prompt Detail 或普通配置文件。
+
+第一版 API Token 持久化已落地：Rust 侧使用 `keyring = "3"` crate（service `com.effie.fdedashboard` / user `model-api-key`），通过 `load_api_key` / `save_api_key` / `clear_api_key` 三个 Tauri commands 暴露；前端 `src/lib/storage/secureStorage.ts` 包装上述 commands 并在普通浏览器 dev 会话下回退为 "unsupported" 状态；SettingsPanel 在桌面壳下展示 "API Key · Keychain" 标签、实时保存状态指示和 "清除" 按钮；明文 Token 不会进入 localStorage、Run、Artifact、导出文件或 Prompt Detail。
 
 ## 本地数据要求
 
@@ -198,6 +247,7 @@ Prop View 第一版只做轻量表格查看，不做完整命题编辑、筛选�
 - Artifact
 - Settings 中的非敏感配置
 - Method Card 的本地 prompt override
+- UI language preference
 
 刷新或重启应用后，已保存的 Run 和 Artifact 应该继续存在。
 
@@ -205,11 +255,17 @@ Prop View 第一版只做轻量表格查看，不做完整命题编辑、筛选�
 
 Node Inspector 的来源展示应优先使用当前 Run 的 Source 输入快照；即使用户后续删除或重命名左侧 Source，历史 Artifact 仍应尽量显示运行当时的 Source 标题、类型、字数和 sourceId。
 
-API Key 默认不写入仓库，不提交到任何文档或环境文件。
+API Token 默认不写入仓库，不提交到任何文档或环境文件。
+
+API Token 需要通过 macOS Keychain / Tauri 安全存储持久化。
+
+本地普通存储只能保存 `apiKeyStored`、provider、Base URL、Model、Temperature、Max Tokens、执行模式、界面语言等非敏感配置。
 
 当用户编辑并保存 Method Card prompt 后，系统需要保存该卡片的本地 override。
 
 Run 记录需要能追踪本次运行实际使用的卡片版本和 prompt 快照，避免后续修改 prompt 后无法解释历史 Artifact。
+
+Run 记录可以保存实际使用的执行模式、provider、Base URL、Model、Temperature 和 Max Tokens，但不得保存明文 API Token。
 
 ## 导出功能
 
@@ -232,6 +288,12 @@ JSON View 中的 `Copy JSON` 复制当前可见的 Knowledge Object；顶部导�
 - 补充上下文 / 追问 Source
 - Ontology Card
 - Run 按钮和运行状态
+- 右上角设置入口
+- 设置中心
+- BYOK 模型配置
+- API Token 安全持久化
+- 本机 CLI Coming Soon 占位
+- 界面语言选择
 - OpenAI-compatible 模型调用
 - 结构化 JSON 解析
 - Graph View
@@ -260,6 +322,7 @@ JSON View 中的 `Copy JSON` 复制当前可见的 Knowledge Object；顶部导�
 - 团队协作
 - 卡片市场
 - 自定义 Method Card Builder
+- 本机 CLI 完整执行链路
 - 多模型并行比较
 - 语音输入
 - 图片理解

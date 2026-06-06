@@ -251,3 +251,24 @@ export function applyMethodCardPromptOverrides(
     };
   });
 }
+
+export function applyMethodCardOrder(
+  cards: MethodCard[],
+  order: string[],
+): MethodCard[] {
+  if (order.length === 0) return cards;
+  const cardById = new Map(cards.map((card) => [card.id, card]));
+  const ordered: MethodCard[] = [];
+  const used = new Set<string>();
+  for (const id of order) {
+    const card = cardById.get(id);
+    if (card && !used.has(id)) {
+      ordered.push(card);
+      used.add(id);
+    }
+  }
+  for (const card of cards) {
+    if (!used.has(card.id)) ordered.push(card);
+  }
+  return ordered;
+}

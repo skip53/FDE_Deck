@@ -1,11 +1,17 @@
 import type { MethodCard, ModelSettings } from "../types";
 
+export type ApiKeySaveState = "idle" | "saving" | "saved" | "error";
+
 interface SettingsPanelProps {
   settings: ModelSettings;
   apiKey: string;
   selectedCard: MethodCard;
+  secureStorageAvailable: boolean;
+  apiKeySaveState: ApiKeySaveState;
+  apiKeySaveError?: string;
   onSettingsChange: (settings: ModelSettings) => void;
   onApiKeyChange: (value: string) => void;
+  onClearApiKey: () => void;
   onClose: () => void;
 }
 
@@ -16,14 +22,55 @@ function parseMaxTokens(value: string) {
   return Number.isFinite(parsed) ? Math.floor(parsed) : undefined;
 }
 
+function apiKeyStatusLabel(
+  state: ApiKeySaveState,
+  secureStorageAvailable: boolean,
+  errorMessage: string | undefined,
+) {
+  if (!secureStorageAvailable) {
+    return "未启用安全存储（仅当前会话）";
+  }
+  if (state === "saving") return "正在保存到 macOS Keychain…";
+  if (state === "saved") return "已加密保存到 macOS Keychain";
+  if (state === "error") {
+    return `Keychain 保存失败：${errorMessage ?? "未知错误"}`;
+  }
+  return "等待保存";
+}
+
+function apiKeyStatusTone(
+  state: ApiKeySaveState,
+  secureStorageAvailable: boolean,
+): string {
+  if (!secureStorageAvailable) return "text-[#a05c2a]";
+  if (state === "error") return "text-[#a23a2a]";
+  if (state === "saved") return "text-[#3a6b3a]";
+  if (state === "saving") return "text-[#6f5f35]";
+  return "text-[#626a5b]";
+}
+
 export function SettingsPanel({
   settings,
   apiKey,
   selectedCard,
+  secureStorageAvailable,
+  apiKeySaveState,
+  apiKeySaveError,
   onSettingsChange,
   onApiKeyChange,
+  onClearApiKey,
   onClose,
 }: SettingsPanelProps) {
+  const statusLabel = apiKeyStatusLabel(
+    apiKeySaveState,
+    secureStorageAvailable,
+    apiKeySaveError,
+  );
+  const statusTone = apiKeyStatusTone(apiKeySaveState, secureStorageAvailable);
+  const helperLine = secureStorageAvailable
+    ? "已加密保存到 macOS Keychain，重启后保留"
+    : "未启用安全存储：仅在当前会话保留（请使用 Tauri 桌面壳以启用 macOS Keychain 持久化）";
+
   return (
     <div
       className="fixed inset-0 z-40 flex items-center justify-center bg-[rgba(32,37,31,0.58)] p-5"
@@ -82,19 +129,36 @@ export function SettingsPanel({
             </label>
 
             {/* API Key */}
-            <label className="block">
-              <span className="text-[11px] font-black uppercase text-[#6f5f35]">API Key · Session</span>
+            <div className="block">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-black uppercase text-[#6f5f35]">
+                  API Key · {secureStorageAvailable ? "Keychain" : "Session"}
+                </span>
+                {secureStorageAvailable && apiKey ? (
+                  <button
+                    type="button"
+                    onClick={onClearApiKey}
+                    className="border border-[#232821] bg-[#fffdf7] px-2 py-[2px] text-[10px] font-black uppercase text-[#6f5f35] transition hover:bg-[#c49a32] hover:text-[#20251f]"
+                  >
+                    清除
+                  </button>
+                ) : null}
+              </div>
               <input
                 className="mt-1 w-full border border-[#232821] bg-[#fffdf7] px-3 py-2 text-sm outline-none focus:shadow-[3px_3px_0_#c49a32]"
                 value={apiKey}
                 onChange={(event) => onApiKeyChange(event.currentTarget.value)}
                 type="password"
                 spellCheck={false}
+                autoComplete="off"
               />
-              <span className="mt-1 block text-[10px] text-[#626a5b]">
-                仅保存在当前会话，刷新后清除
-              </span>
-            </label>
+              <div className="mt-1 flex items-center justify-between gap-2">
+                <span className="text-[10px] text-[#626a5b]">{helperLine}</span>
+                <span className={`shrink-0 text-[10px] font-bold ${statusTone}`}>
+                  {statusLabel}
+                </span>
+              </div>
+            </div>
 
             {/* Temperature */}
             <label className="block">

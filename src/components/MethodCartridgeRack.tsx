@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MethodCard, Run, RunStatus } from "../types";
 
 interface MethodCartridgeRackProps {
@@ -16,6 +16,7 @@ interface MethodCartridgeRackProps {
   onSelectRun: (runId: string) => void;
   onRun: () => void;
   onMarkRunInterrupted: () => void;
+  onReorderCards: (fromIndex: number, toIndex: number) => void;
 }
 
 function statusLabel(status: RunStatus, durationMs?: number) {
@@ -65,6 +66,7 @@ export function MethodCartridgeRack({
   onSelectRun,
   onRun,
   onMarkRunInterrupted,
+  onReorderCards,
 }: MethodCartridgeRackProps) {
   const canRun = !validationMessage && runStatus !== "running";
   const sortedRuns = useMemo(
@@ -78,6 +80,16 @@ export function MethodCartridgeRack({
   const [isEditingPrompt, setIsEditingPrompt] = useState(false);
   const [draftSystem, setDraftSystem] = useState("");
   const [draftUserTemplate, setDraftUserTemplate] = useState("");
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [deltaY, setDeltaY] = useState(0);
+  const draggingIdRef = useRef<string | null>(null);
+  const draggingIndexRef = useRef<number | null>(null);
+  const hoverIndexRef = useRef<number | null>(null);
+  const cardHeightRef = useRef(0);
+  const dragStartYRef = useRef(0);
+  const didDragRef = useRef(false);
   const detailCard = useMemo(
     () => cards.find((card) => card.id === detailCardId),
     [cards, detailCardId],
@@ -115,6 +127,68 @@ export function MethodCartridgeRack({
     if (saved) setIsEditingPrompt(false);
   }
 
+  function handlePointerDown(event: React.PointerEvent<HTMLButtonElement>, index: number) {
+    if (event.button !== 0) return; // 只响应左键
+    const rect = event.currentTarget.getBoundingClientRect();
+    cardHeightRef.current = rect.height;
+    dragStartYRef.current = event.clientY;
+    didDragRef.current = false;
+
+    draggingIdRef.current = cards[index].id;
+    draggingIndexRef.current = index;
+    hoverIndexRef.current = index;
+    setDraggingId(cards[index].id);
+    setDraggingIndex(index);
+    setHoverIndex(index);
+    setDeltaY(0);
+
+    document.addEventListener("pointermove", handleDocumentPointerMove);
+    document.addEventListener("pointerup", handleDocumentPointerUp);
+    document.addEventListener("pointercancel", handleDocumentPointerUp);
+  }
+
+  function handleDocumentPointerMove(event: PointerEvent) {
+    if (draggingIndexRef.current === null) return;
+    const dy = event.clientY - dragStartYRef.current;
+    if (Math.abs(dy) > 3) didDragRef.current = true;
+    setDeltaY(dy);
+
+    const steps = Math.round(dy / cardHeightRef.current);
+    const newHover = Math.max(
+      0,
+      Math.min(cards.length - 1, draggingIndexRef.current + steps),
+    );
+    if (newHover !== hoverIndexRef.current) {
+      hoverIndexRef.current = newHover;
+      setHoverIndex(newHover);
+    }
+  }
+
+  function handleDocumentPointerUp() {
+    const fromIndex = draggingIndexRef.current;
+    const toIndex = hoverIndexRef.current;
+    if (fromIndex !== null && toIndex !== null && fromIndex !== toIndex) {
+      onReorderCards(fromIndex, toIndex);
+    }
+
+    draggingIdRef.current = null;
+    draggingIndexRef.current = null;
+    hoverIndexRef.current = null;
+    setDraggingId(null);
+    setDraggingIndex(null);
+    setHoverIndex(null);
+    setDeltaY(0);
+
+    document.removeEventListener("pointermove", handleDocumentPointerMove);
+    document.removeEventListener("pointerup", handleDocumentPointerUp);
+    document.removeEventListener("pointercancel", handleDocumentPointerUp);
+
+    // 延后清空 didDrag，避免 React 同步触发的 onClick 误判
+    setTimeout(() => {
+      didDragRef.current = false;
+    }, 0);
+  }
+
   return (
     <aside className="flex min-h-0 flex-col border-r border-[#232821] bg-[#20251f] text-[#fffaf0]">
       <div className="border-b border-[#41483f] p-4">
@@ -128,18 +202,46 @@ export function MethodCartridgeRack({
           <span className="text-[11px] font-bold uppercase text-[#aeb5aa]">{sourcesCount} sources</span>
         </div>
         <div className="space-y-2">
-          {cards.map((card) => {
+          {cards.map((card, index) => {
             const selected = card.id === selectedCardId;
+            const isDragging = draggingId === card.id;
+            const shift = (() => {
+              if (!draggingId || isDragging) return 0;
+              if (draggingIndex === null || hoverIndex === null) return 0;
+              const ch = cardHeightRef.current;
+              if (draggingIndex < hoverIndex) {
+                if (index > draggingIndex && index <= hoverIndex) return -ch;
+              } else if (draggingIndex > hoverIndex) {
+                if (index >= hoverIndex && index < draggingIndex) return ch;
+              }
+              return 0;
+            })();
+            const transform = isDragging
+              ? `translateY(${deltaY}px)`
+              : `translateY(${shift}px)`;
             return (
               <button
                 key={card.id}
-                className={`w-full border p-3 text-left ${
+                className={`block w-full select-none border p-3 text-left ${
                   selected
                     ? "border-[#fffaf0] bg-[#fffaf0] text-[#20251f] shadow-[4px_4px_0_#c49a32]"
                     : "border-[#596258] bg-[#2b312b] text-[#fffaf0]"
-                }`}
-                onClick={() => onSelectCard(card.id)}
-                onDoubleClick={() => openPromptDetail(card)}
+                } ${isDragging ? "scale-[1.02] shadow-[6px_6px_0_#c49a32]" : ""}`}
+                style={{
+                  transform,
+                  transition: "transform 180ms cubic-bezier(0.2, 0, 0, 1)",
+                  zIndex: isDragging ? 20 : 0,
+                  position: "relative",
+                }}
+                onPointerDown={(event) => handlePointerDown(event, index)}
+                onClick={() => {
+                  if (didDragRef.current) return;
+                  onSelectCard(card.id);
+                }}
+                onDoubleClick={() => {
+                  if (didDragRef.current) return;
+                  openPromptDetail(card);
+                }}
                 aria-pressed={selected}
                 type="button"
               >
