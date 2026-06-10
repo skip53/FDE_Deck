@@ -2,10 +2,11 @@ import {
   createChatCompletion,
   getFirstAssistantChoice,
   isTauriRuntimeAvailable,
-} from "../ai/openaiCompatible";
-import { buildMemoMarkdown } from "../export/exporters";
-import { createId, nowIso } from "../id";
-import { normalizeKnowledgeObject, parseKnowledgeJson } from "./knowledgeObject";
+} from "../ai/openaiCompatible.ts";
+import { buildMemoMarkdown } from "../export/exporters.ts";
+import { createId, nowIso } from "../id.ts";
+import { normalizeKnowledgeObject, parseKnowledgeJson } from "./knowledgeObject.ts";
+import type { RunProcessingStageId } from "./runProcessingDisplay.ts";
 import type {
   Artifact,
   CaseRecord,
@@ -22,11 +23,36 @@ interface CreatePendingRunArgs {
   sources: Source[];
   card: MethodCard;
   settings: ModelSettings;
+  useCompactOutput?: boolean;
 }
 
 interface ExecuteRunArgs extends CreatePendingRunArgs {
   run: Run;
   apiKey: string;
+  onProcessingStage?: (stage: RunProcessingStageId) => void;
+}
+
+function resolveUserPrompt(
+  card: MethodCard,
+  sources: Source[],
+  caseRecord: CaseRecord,
+  useCompactOutput: boolean,
+) {
+  if (useCompactOutput && card.promptChain?.buildCompactUserPrompt) {
+    return {
+      system: card.promptChain.system,
+      user: card.promptChain.buildCompactUserPrompt(sources, caseRecord),
+      promptMode: "compact" as const,
+    };
+  }
+  if (card.promptChain) {
+    return {
+      system: card.promptChain.system,
+      user: card.promptChain.buildUserPrompt(sources, caseRecord),
+      promptMode: "full" as const,
+    };
+  }
+  return undefined;
 }
 
 export function validateRunInputs(
@@ -68,13 +94,21 @@ function createPromptSnapshot(
   card: MethodCard,
   sources: Source[],
   caseRecord: CaseRecord,
+  useCompactOutput: boolean,
 ): RunPromptSnapshot | undefined {
   if (!card.promptChain) return undefined;
+  const resolved = resolveUserPrompt(card, sources, caseRecord, useCompactOutput);
+  if (!resolved) return undefined;
+
+  const userPromptTemplate =
+    useCompactOutput && card.promptChain.compactUserTemplate
+      ? card.promptChain.compactUserTemplate
+      : card.promptChain.userTemplate;
 
   return {
-    system: card.promptChain.system,
-    userPromptTemplate: card.promptChain.userTemplate,
-    resolvedUserPrompt: card.promptChain.buildUserPrompt(sources, caseRecord),
+    system: resolved.system,
+    userPromptTemplate,
+    resolvedUserPrompt: resolved.user,
     outputSchema: card.outputSchema,
     inputContract: [...card.inputContract],
     processSteps: [...card.processSteps],
@@ -88,6 +122,7 @@ export function createPendingRun({
   sources,
   card,
   settings,
+  useCompactOutput = false,
 }: CreatePendingRunArgs): Run {
   return {
     id: createId("run"),
@@ -111,7 +146,7 @@ export function createPendingRun({
       temperature: settings.temperature,
       maxTokens: resolveMaxTokens(settings, card),
     },
-    promptSnapshot: createPromptSnapshot(card, sources, caseRecord),
+    promptSnapshot: createPromptSnapshot(card, sources, caseRecord, useCompactOutput),
     startedAt: nowIso(),
   };
 }
@@ -123,11 +158,14 @@ export async function executeMethodCard({
   card,
   settings,
   apiKey,
+  onProcessingStage,
+  useCompactOutput = false,
 }: ExecuteRunArgs): Promise<{ run: Run; artifact?: Artifact }> {
   const started = Date.parse(run.startedAt);
   let rawOutputForError: string | undefined;
 
   try {
+    onProcessingStage?.("readingContext");
     const validationError = validateRunInputs(
       card,
       sources,
@@ -139,10 +177,12 @@ export async function executeMethodCard({
     );
     if (validationError) throw new Error(validationError);
     if (!card.promptChain) throw new Error("Selected card has no runtime contract.");
-    const systemPrompt = run.promptSnapshot?.system ?? card.promptChain.system;
-    const userPrompt =
-      run.promptSnapshot?.resolvedUserPrompt ?? card.promptChain.buildUserPrompt(sources, caseRecord);
+    const resolved = resolveUserPrompt(card, sources, caseRecord, useCompactOutput);
+    if (!resolved) throw new Error("Selected card has no runtime contract.");
+    const systemPrompt = run.promptSnapshot?.system ?? resolved.system;
+    const userPrompt = run.promptSnapshot?.resolvedUserPrompt ?? resolved.user;
 
+    onProcessingStage?.("callingMethodCard");
     const response = await createChatCompletion({
       baseUrl: settings.baseUrl.trim(),
       apiKey: apiKey.trim(),
@@ -175,7 +215,9 @@ export async function executeMethodCard({
 
     if (!rawOutput?.trim()) throw new Error("Model returned an empty assistant message.");
 
+    onProcessingStage?.("decomposingStructure");
     const parsed = parseKnowledgeJson(rawOutput);
+    onProcessingStage?.("generatingStructuredOutput");
     const sourceIds = sources.map((source) => source.id);
     const artifactId = createId("artifact");
     const finishedAt = nowIso();

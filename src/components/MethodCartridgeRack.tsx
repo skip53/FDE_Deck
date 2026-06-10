@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { MethodCard, Run, RunStatus } from "../types";
 import { useTranslator } from "../lib/i18n";
+import {
+  getRunProcessingStageIndex,
+  RUN_PROCESSING_STAGES,
+  type RunProcessingDisplay,
+} from "../lib/runtime/runProcessingDisplay";
 
 interface MethodCartridgeRackProps {
   cards: MethodCard[];
@@ -11,8 +16,11 @@ interface MethodCartridgeRackProps {
   selectedRunId?: string;
   runStatus: RunStatus;
   durationMs?: number;
+  processingDisplay?: RunProcessingDisplay;
   validationMessage: string;
   requestedDetailCardId?: string;
+  compactOutputMode: boolean;
+  onToggleCompactOutputMode: (next: boolean) => void;
   onSelectCard: (cardId: string) => void;
   onSavePromptOverride: (cardId: string, system: string, userTemplate: string) => boolean;
   onSelectRun: (runId: string) => void;
@@ -47,6 +55,127 @@ function runStatusTone(status: RunStatus) {
   return "text-[#aeb5aa]";
 }
 
+function processingStatusLabelKey(status: RunProcessingDisplay["status"]) {
+  if (status === "success") return "rack.processing.status.success";
+  if (status === "error") return "rack.processing.status.error";
+  return "rack.processing.status.running";
+}
+
+function processingStatusTone(status: RunProcessingDisplay["status"]) {
+  if (status === "success") return "border-[#b2c8b7] text-[#b2c8b7]";
+  if (status === "error") return "border-[#ffd29c] text-[#ffd29c]";
+  return "border-[#c49a32] text-[#ffd29c]";
+}
+
+function RunProcessingPanel({ display }: { display: RunProcessingDisplay }) {
+  const t = useTranslator();
+  const currentStageIndex = getRunProcessingStageIndex(display.stage);
+
+  return (
+    <section
+      aria-live="polite"
+      className="mb-3 border border-[#596258] bg-[#141814] p-3"
+      data-current-stage={display.stage}
+      data-processing-status={display.status}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-black uppercase text-[#b2c8b7]">
+          {t("rack.processing.title")}
+        </p>
+        <span
+          className={`shrink-0 border px-2 py-0.5 text-[9px] font-black uppercase ${processingStatusTone(
+            display.status,
+          )}`}
+        >
+          {t(processingStatusLabelKey(display.status))}
+        </span>
+      </div>
+      <ol className="mt-2 space-y-1">
+        {RUN_PROCESSING_STAGES.map((stage, index) => {
+          const reached = index <= currentStageIndex;
+          const active = stage.id === display.stage && display.status === "running";
+          const label =
+            stage.id === "callingMethodCard"
+              ? t(stage.labelKey, { cardName: display.cardName })
+              : t(stage.labelKey);
+
+          return (
+            <li
+              className={`grid grid-cols-[10px_minmax(0,1fr)] items-start gap-2 text-[11px] leading-4 ${
+                reached ? "text-[#fffaf0]" : "text-[#7d8779]"
+              }`}
+              key={stage.id}
+            >
+              <span
+                className={`mt-[3px] h-2 w-2 border ${
+                  active
+                    ? "border-[#c49a32] bg-[#c49a32]"
+                    : reached
+                      ? "border-[#b2c8b7] bg-[#b2c8b7]"
+                      : "border-[#596258]"
+                }`}
+              />
+              <span className={active ? "font-black" : "font-bold"}>{label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {display.status === "error" && display.error ? (
+        <p className="mt-2 border-t border-[#596258] pt-2 text-[11px] font-bold leading-4 text-[#ffd29c]">
+          {t("rack.processing.failureReason")}：{display.error}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
+function CompactOutputToggle({
+  enabled,
+  available,
+  onToggle,
+}: {
+  enabled: boolean;
+  available: boolean;
+  onToggle: (next: boolean) => void;
+}) {
+  const t = useTranslator();
+  return (
+    <section
+      className="mb-3 border border-[#596258] bg-[#141814] p-3"
+      data-compact-toggle
+      data-compact-available={available ? "true" : "false"}
+      data-compact-enabled={enabled ? "true" : "false"}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-[10px] font-black uppercase text-[#b2c8b7]">
+          {t("rack.compactMode")}
+        </p>
+        <button
+          type="button"
+          aria-pressed={enabled}
+          disabled={!available}
+          onClick={() => onToggle(!enabled)}
+          className={`border px-2 py-0.5 text-[10px] font-black uppercase transition ${
+            enabled
+              ? "border-[#c49a32] bg-[#c49a32] text-[#20251f]"
+              : "border-[#596258] bg-[#20251f] text-[#e4ddcf]"
+          } disabled:cursor-not-allowed disabled:opacity-50`}
+        >
+          {enabled ? t("rack.compactModeOn") : t("rack.compactModeOff")}
+        </button>
+      </div>
+      <p className="mt-2 text-[11px] leading-5 text-[#e4ddcf]">
+        {t("rack.compactModeHint")}
+      </p>
+      {!available ? (
+        <p className="mt-1 text-[10px] font-bold uppercase text-[#ffd29c]">
+          {t("rack.compactModeUnavailable")}
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 export function MethodCartridgeRack({
   cards,
   selectedCard,
@@ -56,8 +185,11 @@ export function MethodCartridgeRack({
   selectedRunId,
   runStatus,
   durationMs,
+  processingDisplay,
   validationMessage,
   requestedDetailCardId,
+  compactOutputMode,
+  onToggleCompactOutputMode,
   onSelectCard,
   onSavePromptOverride,
   onSelectRun,
@@ -226,7 +358,7 @@ export function MethodCartridgeRack({
             {t("rack.sourcesCount", { count: sourcesCount })}
           </span>
         </div>
-        <div className="space-y-2">
+        <div className="space-y-1">
           {cards.map((card, index) => {
             const selected = card.id === selectedCardId;
             const isDragging = draggingId === card.id;
@@ -247,7 +379,7 @@ export function MethodCartridgeRack({
             return (
               <button
                 key={card.id}
-                className={`block w-full select-none border p-3 text-left ${
+                className={`block w-full select-none border p-2 text-left ${
                   selected
                     ? "border-[#fffaf0] bg-[#fffaf0] text-[#20251f] shadow-[4px_4px_0_#c49a32]"
                     : "border-[#596258] bg-[#2b312b] text-[#fffaf0]"
@@ -366,6 +498,12 @@ export function MethodCartridgeRack({
           </span>
           <span className="text-[11px] font-bold text-[#aeb5aa]">{selectedCard.version}</span>
         </div>
+        <CompactOutputToggle
+          enabled={compactOutputMode}
+          available={Boolean(selectedCard.promptChain?.buildCompactUserPrompt)}
+          onToggle={onToggleCompactOutputMode}
+        />
+        {processingDisplay ? <RunProcessingPanel display={processingDisplay} /> : null}
         <button
           className="w-full border border-[#fffaf0] bg-[#c49a32] px-4 py-3 text-sm font-black uppercase text-[#20251f] shadow-[4px_4px_0_#fffaf0] disabled:cursor-not-allowed disabled:bg-[#6d736b] disabled:text-[#b9bdb5] disabled:shadow-none"
           disabled={!canRun}

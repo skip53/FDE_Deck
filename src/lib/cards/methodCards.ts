@@ -291,6 +291,51 @@ function createPromptChain(system: string, userTemplate: string, outputSchema: s
   };
 }
 
+function createPromptChainWithCompactVariant(args: {
+  system: string;
+  userTemplate: string;
+  compactUserTemplate: string;
+  outputSchema: string;
+}) {
+  return {
+    system: args.system,
+    userTemplate: args.userTemplate,
+    compactUserTemplate: args.compactUserTemplate,
+    buildUserPrompt: (sources: Source[], caseRecord: CaseRecord) =>
+      renderPromptTemplate(args.userTemplate, sources, caseRecord, args.outputSchema),
+    buildCompactUserPrompt: (sources: Source[], caseRecord: CaseRecord) =>
+      renderPromptTemplate(args.compactUserTemplate, sources, caseRecord, args.outputSchema),
+  };
+}
+
+const ontologyCompactUserPromptTemplate = [
+  "Case: {{caseTitle}}",
+  "",
+  "Analyze the following sources with the Ontology Card v0.1 **compact** contract.",
+  "The compact mode is meant for long sources or thin context where the full schema would risk truncation.",
+  "Hard limits — keep strictly within these bounds:",
+  "- At most 5 graph nodes.",
+  "- At most 5 edges.",
+  "- At most 4 claims (split across fact / assumption / inference / conclusion as needed).",
+  "- At most 3 evidence items; each quote must be ≤ 80 characters.",
+  "- At most 2 openQuestions.",
+  "- memo.sections MUST contain exactly 4 sections, using these exact Chinese titles in this order: 背景, 核心问题, 对象与关系, 下一步建议.",
+  "Each section body is one short paragraph (1-2 sentences) plus 0-2 bullets.",
+  "Reuse the same nodes, claims, evidence, and openQuestions in the memo. Do not invent a separate memo-only analysis.",
+  "Source type guidance:",
+  "- type=text/txt/markdown/pdfText: treat as primary material.",
+  "- type=context: treat as supplemental context that can refine assumptions, evidence, and memo framing.",
+  "- type=question: reflect the user's follow-up in coreQuestion, openQuestions, claims, and memo when relevant.",
+  "",
+  "Return one valid JSON object only. Do not include markdown fences, comments, prose, or trailing commas.",
+  "",
+  "Required JSON schema:",
+  "{{outputSchema}}",
+  "",
+  "Sources:",
+  "{{sources}}",
+].join("\n");
+
 export const methodCards: MethodCard[] = [
   {
     id: "ontology_v0_1",
@@ -315,11 +360,12 @@ export const methodCards: MethodCard[] = [
       "Attach source references wherever the input supports a node, claim, or relation.",
     ],
     outputSchema: ontologyOutputSchema,
-    promptChain: createPromptChain(
-      ontologySystemPrompt,
-      ontologyUserPromptTemplate,
-      ontologyOutputSchema,
-    ),
+    promptChain: createPromptChainWithCompactVariant({
+      system: ontologySystemPrompt,
+      userTemplate: ontologyUserPromptTemplate,
+      compactUserTemplate: ontologyCompactUserPromptTemplate,
+      outputSchema: ontologyOutputSchema,
+    }),
     modelPolicy: {
       defaultTemperature: 0.2,
       recommendedMaxTokens: 6000,
@@ -421,7 +467,12 @@ export function applyMethodCardPromptOverrides(
     return {
       ...card,
       version: `${card.version}+local`,
-      promptChain: createPromptChain(override.system, override.userTemplate, card.outputSchema),
+      promptChain: createPromptChainWithCompactVariant({
+        system: override.system,
+        userTemplate: override.userTemplate,
+        compactUserTemplate: card.promptChain.compactUserTemplate ?? override.userTemplate,
+        outputSchema: card.outputSchema,
+      }),
       promptOverride: override,
     };
   });

@@ -226,7 +226,9 @@ export interface Artifact {
 export interface PromptChain {
   system: string;
   userTemplate: string;
+  compactUserTemplate?: string;
   buildUserPrompt: (sources: Source[], caseRecord: CaseRecord) => string;
+  buildCompactUserPrompt?: (sources: Source[], caseRecord: CaseRecord) => string;
 }
 
 export interface MethodCard {

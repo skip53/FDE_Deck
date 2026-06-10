@@ -116,10 +116,36 @@ Playground 是一个方法论运行台。
 - 中间卡片栏不再放置 Base URL、Model、API Token、Temperature、Max Tokens 等模型配置。
 - 点击 Run 执行当前卡片。
 - 显示运行中、成功、失败状态。
+- Run Card 在当前 Run 进行中需要显示阶段性处理过程。
 - 显示基础 Run History，用户可以切换已保存 Run 并查看对应 Artifact。
 - 用户可以通过拖拽 Method Card 调整卡片在列表中的显示顺序；新的顺序持久保存到本地，刷新或重启应用后仍保留。Method Cartridge Rack 容器自身位置固定，只是内部卡片顺序可变。
 
 第一版只允许一次运行一张卡片。
+
+## Run Processing Display / 处理过程显示
+
+当前 Run 进行中时，界面需要展示本次处理过程，让用户知道系统正在执行到哪个阶段。
+
+处理过程显示是当前运行的 UI 状态展示，只用于说明当下处理进度；不是模型 token streaming，也不是多张 Method Card 串联执行。
+
+处理过程示例：
+
+- Session created
+- 正在读取上下文材料
+- 正在调用方法卡：当前选中的 Method Card 名称
+- 正在拆解对象、关系、约束
+- 正在生成结构化输出
+- 最终结果生成完成
+
+展示规则：
+
+- 文案优先使用中文，必要的技术事件名可以保留英文。
+- `正在调用方法卡` 必须使用当前选中的卡片名，不硬编码为多个卡片依次运行。
+- 处理过程只反映当前单次 Run 的执行阶段，不表达多卡流水线。
+- 运行成功时显示完成状态。
+- 运行失败时保留最后一个已到达阶段，并展示失败原因。
+- 切换历史 Run、刷新页面或重启应用后，不要求保留这些过程状态。
+- 该过程显示不写入 Run History，不作为 Artifact 或导出内容的一部分。
 
 ## Ontology Card
 
@@ -243,6 +269,8 @@ Prop View 第一版只做轻量表格查看，不做完整命题编辑、筛选�
 - 版本信息
 
 四个区域以左侧 vertical tab 切换：模型与执行 / 卡片管理 / 界面语言 / 版本信息。点击对应 tab 切换右侧详情面板。
+
+设置中心弹窗尺寸需要保持固定：用户在模型与执行、卡片管理、界面语言、版本信息之间切换时，弹窗外框宽高不应随不同 tab 内容多少而变化；内容超出时只允许详情区域内部滚动。
 
 模型与执行需要支持：
 
@@ -372,9 +400,13 @@ JSON View 中的 `Copy JSON` 复制当前可见的 Knowledge Object；顶部导�
 - 5 张 available Method Card 全部支持本地 prompt override 保存
 - 本地保存 Run
 - Run History 基础查看和切换
+- 当前 Run 处理过程显示 / Processing Display
 - 导出 Markdown
 - 导出 JSON
 - 基础错误提示
+- JSON parse 失败错误诊断（行 / 列 + 截断模式 + 原始 preview）
+- PDF 文本抽取失败错误归因（6 类诊断 + 针对性 hint）
+- Ontology Card 简版输出模式（`compactUserTemplate` + UI toggle + 偏好持久化）
 
 ## 暂不支持
 

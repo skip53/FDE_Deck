@@ -162,3 +162,99 @@ test("each unlocked card's system prompt mentions its method", () => {
     );
   }
 });
+
+// ---------------------------------------------------------------------------
+// 9. Compact mode (简版输出) — designed to lower JSON truncation risk
+// ---------------------------------------------------------------------------
+
+test("Ontology Card exposes a compactUserTemplate + buildCompactUserPrompt", () => {
+  const ontology = methodCards.find((card) => card.id === "ontology_v0_1");
+  assert.ok(ontology, "ontology card must exist");
+  assert.ok(ontology!.promptChain, "ontology must have a promptChain");
+  assert.ok(
+    typeof ontology!.promptChain!.compactUserTemplate === "string" &&
+      ontology!.promptChain!.compactUserTemplate!.length > 0,
+    "ontology promptChain must include a non-empty compactUserTemplate",
+  );
+  assert.equal(
+    typeof ontology!.promptChain!.buildCompactUserPrompt,
+    "function",
+    "ontology promptChain must include a buildCompactUserPrompt function",
+  );
+});
+
+test("Ontology Card compact prompt enforces hard limits + 4 section titles", () => {
+  const ontology = methodCards.find((card) => card.id === "ontology_v0_1")!;
+  const compactTemplate = ontology.promptChain!.compactUserTemplate!;
+  // Hard limits
+  assert.match(compactTemplate, /At most 5 graph nodes/);
+  assert.match(compactTemplate, /At most 5 edges/);
+  assert.match(compactTemplate, /At most 4 claims/);
+  assert.match(compactTemplate, /At most 3 evidence items/);
+  assert.match(compactTemplate, /At most 2 openQuestions/);
+  // 4 memo.sections in this exact order
+  assert.match(compactTemplate, /背景, 核心问题, 对象与关系, 下一步建议/);
+});
+
+test("Ontology Card compactUserPrompt renders all 3 tokens just like the full prompt", () => {
+  const ontology = methodCards.find((card) => card.id === "ontology_v0_1")!;
+  const rendered = ontology.promptChain!.buildCompactUserPrompt!(
+    [
+      {
+        id: "src1",
+        caseId: "c1",
+        title: "Compact Source",
+        type: "text",
+        content: "compact body",
+        createdAt: "2025-01-01T00:00:00.000Z",
+        updatedAt: "2025-01-01T00:00:00.000Z",
+        metadata: { charCount: 12 },
+      },
+    ],
+    {
+      id: "c1",
+      title: "Compact Case",
+      createdAt: "2025-01-01T00:00:00.000Z",
+      updatedAt: "2025-01-01T00:00:00.000Z",
+    },
+  );
+  assert.ok(rendered.includes("Compact Case"));
+  assert.ok(rendered.includes("Compact Source"));
+  assert.ok(rendered.includes("compact body"));
+  assert.ok(!rendered.includes("{{caseTitle}}"));
+  assert.ok(!rendered.includes("{{outputSchema}}"));
+  assert.ok(!rendered.includes("{{sources}}"));
+});
+
+test("Non-Ontology cards do not expose compactUserTemplate (no extra surface)", () => {
+  for (const card of methodCards) {
+    if (card.id === "ontology_v0_1") continue;
+    assert.equal(
+      card.promptChain!.compactUserTemplate,
+      undefined,
+      `${card.id} should not carry a compactUserTemplate in v0.1`,
+    );
+    assert.equal(
+      card.promptChain!.buildCompactUserPrompt,
+      undefined,
+      `${card.id} should not carry a buildCompactUserPrompt in v0.1`,
+    );
+  }
+});
+
+test("applyMethodCardPromptOverrides preserves Ontology compactUserTemplate", () => {
+  const override = {
+    cardId: "ontology_v0_1",
+    system: "OVERRIDDEN ontology system",
+    userTemplate: "OVERRIDDEN ontology user {{caseTitle}}",
+    updatedAt: "2025-01-01T00:00:00.000Z",
+  };
+  const next = applyMethodCardPromptOverrides(methodCards, [override]);
+  const ontology = next.find((card) => card.id === "ontology_v0_1")!;
+  assert.equal(ontology.version, "0.1.0+local");
+  // The compact template is the one originally registered on the card;
+  // overrides only swap the full system / userTemplate, so the compact
+  // template is preserved (it still uses the new outputSchema).
+  assert.ok(ontology.promptChain!.compactUserTemplate);
+  assert.match(ontology.promptChain!.compactUserTemplate!, /compact/);
+});

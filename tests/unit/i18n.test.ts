@@ -51,6 +51,10 @@ test("createTranslator interpolates {placeholders}", () => {
     en("app.notice.fileSourcesAdded", { count: 3 }),
     "3 file source(s) added.",
   );
+  assert.equal(
+    zh("rack.processing.callingMethodCard", { cardName: "FDE Card" }),
+    "正在调用方法卡：FDE Card",
+  );
 });
 
 test("createTranslator exposes language + t() alias", () => {

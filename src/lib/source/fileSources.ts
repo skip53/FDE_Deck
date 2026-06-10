@@ -1,5 +1,5 @@
-import { createId, nowIso } from "../id";
-import type { Source, SourceMetadata, SourceType } from "../../types";
+import { createId, nowIso } from "../id.ts";
+import type { Source, SourceMetadata, SourceType } from "../../types/index.ts";
 
 interface CreateTextSourceArgs {
   caseId: string;
@@ -28,6 +28,31 @@ function decodePdfLiteral(input: string) {
     .replace(/\\\\/g, "\\");
 }
 
+function detectPdfDiagnostic(text: string) {
+  const startsWithPdfHeader = text.trimStart().startsWith("%PDF-");
+  const hasFlateDecode = /\/FlateDecode/i.test(text);
+  const hasHexString = /<[0-9A-Fa-f\s]{8,}>/.test(text);
+  const hasBinaryNoise = /[\x00-\x08\x0E-\x1F]/.test(text);
+  const hasLiteralStrings = /\((?:\\.|[^\\()]){2,}\)/.test(text);
+
+  if (!startsWithPdfHeader) {
+    return "not a PDF";
+  }
+  if (hasFlateDecode) {
+    return "compressed";
+  }
+  if (hasHexString && !hasLiteralStrings) {
+    return "hex-encoded";
+  }
+  if (!hasLiteralStrings && hasBinaryNoise) {
+    return "scanned or image-only";
+  }
+  if (!hasLiteralStrings) {
+    return "no text literals";
+  }
+  return "all text too short";
+}
+
 async function extractBasicPdfText(file: File) {
   const bytes = await file.arrayBuffer();
   const text = new TextDecoder("latin1").decode(bytes);
@@ -40,8 +65,21 @@ async function extractBasicPdfText(file: File) {
   const content = deduped.join("\n");
 
   if (content.length < 20) {
+    const diagnostic = detectPdfDiagnostic(text);
+    const hint =
+      diagnostic === "compressed"
+        ? "the stream is FlateDecode-compressed (the lightweight parser does not inflate)."
+        : diagnostic === "hex-encoded"
+          ? "text is encoded as <hex> strings only (the lightweight parser only reads literal (text) strings)."
+          : diagnostic === "scanned or image-only"
+            ? "the PDF appears to be scanned or image-only (no extractable text literals)."
+            : diagnostic === "not a PDF"
+              ? "the file does not start with the %PDF- header."
+              : diagnostic === "all text too short"
+                ? "the PDF only contained very short text fragments that were filtered out."
+                : "the PDF does not contain readable text literals.";
     throw new Error(
-      "PDF text extraction found no readable text. Try selecting a TXT or Markdown source for this run.",
+      `PDF text extraction found no readable text (${diagnostic}): ${hint} Try selecting a TXT or Markdown source for this run.`,
     );
   }
 

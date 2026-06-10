@@ -23,6 +23,13 @@ import {
   validateRunInputs,
 } from "./lib/runtime/cardRuntime";
 import { createDefaultExecutionSettings } from "./lib/runtime/executionMode";
+import {
+  advanceRunProcessingDisplay,
+  completeRunProcessingDisplay,
+  createRunProcessingDisplay,
+  failRunProcessingDisplay,
+  type RunProcessingDisplay,
+} from "./lib/runtime/runProcessingDisplay";
 import { createTextSource, readFileAsSource } from "./lib/source/fileSources";
 import {
   loadWorkspaceState,
@@ -198,6 +205,9 @@ function App() {
   );
   const [selectedCardId, setSelectedCardId] = useState(getDefaultMethodCard().id);
   const [selectedNodeId, setSelectedNodeId] = useState<string | undefined>();
+  const [compactOutputMode, setCompactOutputMode] = useState<boolean>(
+    initialState.compactOutputMode ?? false,
+  );
   const [activeView, setActiveView] = useState<ArtifactView>("graph");
   const [draftText, setDraftText] = useState("");
   const [apiKey, setApiKey] = useState("");
@@ -206,6 +216,7 @@ function App() {
   const [secureStorageAvailable, setSecureStorageAvailable] = useState(false);
   const [apiKeySaveState, setApiKeySaveState] = useState<ApiKeySaveState>("idle");
   const [apiKeySaveError, setApiKeySaveError] = useState<string | undefined>();
+  const [processingDisplay, setProcessingDisplay] = useState<RunProcessingDisplay | undefined>();
   const [requestedPromptDetailCardId, setRequestedPromptDetailCardId] = useState<
     string | undefined
   >();
@@ -268,6 +279,11 @@ function App() {
     : validationMessage;
   const displayedRunStatus = runningRun?.status ?? selectedRun?.status ?? "idle";
   const displayedRunDurationMs = runningRun?.durationMs ?? selectedRun?.durationMs;
+  const displayedProcessingDisplay = useMemo(() => {
+    if (!processingDisplay) return undefined;
+    const activeRunId = runningRun?.id ?? selectedRun?.id;
+    return processingDisplay.runId === activeRunId ? processingDisplay : undefined;
+  }, [processingDisplay, runningRun, selectedRun]);
 
   useEffect(() => {
     setRuns((current) => {
@@ -325,6 +341,7 @@ function App() {
         selectedRunId: persistableRuns.some((run) => run.id === selectedRunId)
           ? selectedRunId
           : undefined,
+        compactOutputMode,
       });
     } catch (error) {
       setNotice(
@@ -336,6 +353,7 @@ function App() {
   }, [
     artifacts,
     caseRecord,
+    compactOutputMode,
     execution,
     methodCardOverrides,
     methodCardOrder,
@@ -505,6 +523,7 @@ function App() {
 
   const handleSelectRun = useCallback((runId: string) => {
     setSelectedRunId(runId);
+    setProcessingDisplay((current) => (current?.runId === runId ? current : undefined));
     setActiveView("graph");
   }, []);
 
@@ -575,9 +594,12 @@ function App() {
       sources,
       card: selectedCard,
       settings,
+      useCompactOutput:
+        compactOutputMode && Boolean(selectedCard.promptChain?.buildCompactUserPrompt),
     });
     setRuns((current) => [...current, pendingRun]);
     setSelectedRunId(pendingRun.id);
+    setProcessingDisplay(createRunProcessingDisplay(pendingRun.id, selectedCard.name));
     setActiveView("graph");
     setNotice("");
 
@@ -588,6 +610,16 @@ function App() {
       card: selectedCard,
       settings,
       apiKey,
+      useCompactOutput:
+        compactOutputMode && Boolean(selectedCard.promptChain?.buildCompactUserPrompt),
+      onProcessingStage: (stage) => {
+        if (interruptedRunIds.has(pendingRun.id)) return;
+        setProcessingDisplay((current) =>
+          current?.runId === pendingRun.id
+            ? advanceRunProcessingDisplay(current, stage)
+            : current,
+        );
+      },
     });
 
     if (interruptedRunIds.has(pendingRun.id)) {
@@ -596,23 +628,41 @@ function App() {
 
     setRuns((current) => replaceRun(current, result.run));
     if (result.artifact) {
+      setProcessingDisplay((current) =>
+        current?.runId === pendingRun.id ? completeRunProcessingDisplay(current) : current,
+      );
       setArtifacts((current) => [...current, result.artifact as Artifact]);
       setSelectedNodeId(result.artifact.knowledgeObject.nodes[0]?.id);
       setNotice(t("app.notice.runCompleted"));
     } else {
+      setProcessingDisplay((current) =>
+        current?.runId === pendingRun.id
+          ? failRunProcessingDisplay(current, result.run.error || t("app.notice.runFailed"))
+          : current,
+      );
       setNotice(result.run.error || t("app.notice.runFailed"));
     }
-  }, [apiKey, caseRecord, execution.mode, interruptedRunIds, runningRun, selectedCard, settings, sources, t]);
+  }, [apiKey, caseRecord, compactOutputMode, execution.mode, interruptedRunIds, runningRun, selectedCard, settings, sources, t]);
 
   const handleMarkRunInterrupted = useCallback(() => {
     if (!runningRun) return;
 
     interruptedRunIds.add(runningRun.id);
     const interruptedRun = markRunInterrupted(runningRun);
+    const runningCardName =
+      cards.find((card) => card.id === runningRun.cardId)?.name ?? selectedCard.name;
     setRuns((current) => replaceRun(current, interruptedRun));
     setSelectedRunId(runningRun.id);
+    setProcessingDisplay((current) =>
+      current?.runId === runningRun.id
+        ? failRunProcessingDisplay(current, interruptedRun.error || INTERRUPTED_RUN_ERROR)
+        : failRunProcessingDisplay(
+            createRunProcessingDisplay(runningRun.id, runningCardName),
+            interruptedRun.error || INTERRUPTED_RUN_ERROR,
+          ),
+    );
     setNotice(t("app.notice.markInterrupted"));
-  }, [interruptedRunIds, runningRun, t]);
+  }, [cards, interruptedRunIds, runningRun, selectedCard.name, t]);
 
   const handleExportMarkdown = useCallback(() => {
     if (!selectedArtifact) return;
@@ -718,8 +768,11 @@ function App() {
           selectedRunId={selectedRun?.id}
           runStatus={displayedRunStatus}
           durationMs={displayedRunDurationMs}
+          processingDisplay={displayedProcessingDisplay}
           validationMessage={runValidationMessage}
           requestedDetailCardId={requestedPromptDetailCardId}
+          compactOutputMode={compactOutputMode}
+          onToggleCompactOutputMode={setCompactOutputMode}
           onSelectCard={setSelectedCardId}
           onSavePromptOverride={handleSavePromptOverride}
           onSelectRun={handleSelectRun}

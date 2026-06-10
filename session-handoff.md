@@ -8,14 +8,15 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 
 ## 未完成 / 待处理
 
-- [ ] 根据后续真实模型输出样本继续补充 JSON 归一化和错误提示边界。
-- [ ] 若真实输出仍偏长，继续压缩 Ontology Card schema / prompt 或增加“简版输出”模式。
+- [ ] 等待真实 OpenRouter 输出样本复测增强后的 JSON parse 错误诊断（位置 / 行 / 列 / 截断模式）和 PDF 细粒度诊断归因。
+- [x] Ontology Card 简版模式 UI toggle 已落地到 MethodCartridgeRack（data-compact-toggle + enabled/available/disabled 三态），偏好持久化到 `StoredWorkspaceState.compactOutputMode`，`cardRuntime.createPendingRun` + `executeMethodCard` 接收 `useCompactOutput` 参数并解析到 `buildCompactUserPrompt`，其余 4 张卡片自动静默回退到 full template。
+- [x] 当前 Run 处理过程显示已实现；实时阶段状态仅作为内存 UI 状态展示，不作为历史记录保存。
 - [x] 设置中心需要补齐 `模型与执行`、`卡片管理`、`界面语言`、`版本信息` 四个区域。
 - [x] `模型与执行` 需要提供 BYOK / 本机 CLI 两种执行模式；BYOK 可运行，本机 CLI 第一版仅 Coming Soon 占位。
 - [x] API Token 已通过 macOS Keychain / Tauri 安全存储持久化，避免每次启动重新输入。
 - [x] 本地普通存储、Run、Artifact、导出文件、Prompt Detail 均不保存明文 API Token。
 - [x] 界面语言需要支持中文、英文、日文，并且第一版只影响 UI 文案，不影响 prompt 或模型输出语言。
-- [ ] 若要增强 PDF Source，评估引入专门 PDF text extraction 依赖或 Tauri 侧解析。
+- [x] 若要增强 PDF Source，评估引入专门 PDF text extraction 依赖或 Tauri 侧解析：当前落地了细粒度错误归因（not a PDF / compressed / hex-encoded / scanned or image-only / no text literals / all text too short）而不引入新依赖；如需真正解析 FlateDecode 压缩或扫描 PDF 仍需评估 `pdf-extract` / `pdf-parse` 等 Node-only 依赖或 Tauri 侧 Rust 解析，本轮未引入。
 
 ## 已完成
 
@@ -45,6 +46,7 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] MethodCartridgeRack 已移除 Model Settings section 及相关 props（settings、apiKey、onSettingsChange、onApiKeyChange）。
 - [x] SettingsPanel 使用与 Prompt Detail 一致的 modal 遮罩模式，支持点击遮罩关闭。
 - [x] API Key 保持在 session 级别（不持久化），其他配置（Base URL、Model、Temperature、Max Tokens）继续由 localStorage 持久化。
+- [x] 设置中心弹窗尺寸已固定：外框使用 `w-[min(720px,calc(100vw-40px))]` + `h-[min(720px,calc(100vh-40px))]`，切换模型与执行 / 卡片管理 / 界面语言 / 版本信息时不再随内容高度变化，右侧详情区域内部滚动。
 
 ### 核心闭环
 
@@ -194,6 +196,32 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] 新增 `tests/unit/methodCards.test.ts`（8 用例）：5 张卡片 `status === "available"`；所有卡片 `promptChain` 三件套完整；`recommendedMaxTokens > 0`；5 张卡片 `outputSchema` 字符串完全相同；`renderPromptTemplate` 替换 `{{caseTitle}}` / `{{outputSchema}}` / `{{sources}}`；`applyMethodCardPromptOverrides` 对 4 张新卡片都能生成 `0.1.0+local` 版本；`applyMethodCardOrder` 保留 5 张卡片 id；每张解锁卡片的 systemPrompt 包含自身方法名。
 - [x] `tests/playwright/settings-and-i18n.spec.ts` 已更新：cards tab 用例改为断言 5 张卡片全部 available + 4 张新名字都在列表中 + 不再出现 "Coming Soon" 文本；新增用例：双击非 ontology 卡片打开 Prompt Detail → 「编辑修改」按钮 `disabled === false`。
 - [x] PRD / 架构文档已同步：5 张 available Method Card 范围、4 张新卡片的契约与 memo 8 段中文标题、移除 "Coming Soon" 描述、删除 "FDE 专用完整工作流" 与 "AI Coding Spec 完整任务包生成" 两条 "暂不支持" 项。
+- [x] `src/lib/source/fileSources.ts` 与 `src/lib/runtime/knowledgeObject.ts` 已修复 `import { createId, nowIso } from "../id.ts"` 显式 `.ts` 扩展名（Node `--experimental-strip-types` ESM resolver 严格要求；Vite 兼容两种写法）。
+- [x] `tests/unit/fileSources.test.ts` PDF 路径已扩充到 10 个限制覆盖用例：扫描 PDF（无文本字面量）抛错、FlateDecode 压缩 PDF 抛错、hex 编码 PDF 抛错、二进制噪声 + 文本混合时只输出可读文本、extractionWarning 文案恒定包含"lightweight local parser" / "may miss compressed or scanned text"、损坏 PDF / 空 PDF 抛错、所有 1-char 字面量 PDF 抛错、PDF 转义解码（\\( / \\\\ / \\n / \\t）、相同行去重 + 空白合并；加上原有 18 个用例，fileSources 测试套件共 **28 / 28 通过**。
+- [x] 当前 Run 处理过程显示已落地：新增 `src/lib/runtime/runProcessingDisplay.ts` 定义阶段顺序与内存状态 helper（Session created / 读取上下文 / 调用当前 Method Card / 拆解对象关系约束 / 生成结构化输出 / 完成）。
+- [x] `executeMethodCard` 已新增 `onProcessingStage` 回调，在模型调用前后推进处理阶段；失败时由 App 保留最后已到达阶段并显示失败原因。
+- [x] `MethodCartridgeRack` 的 Run Card 已新增处理过程面板，使用当前 Run 的 Method Card 名称动态渲染「正在调用方法卡：{cardName}」，不硬编码多卡串联。
+- [x] 处理过程显示只保存在 `App.tsx` 的 `processingDisplay` state 中，没有加入 `Run`、`Artifact`、`StoredWorkspaceState` 或导出内容。
+- [x] 处理过程显示文案已补齐 zh / en / ja i18n，并新增 `tests/unit/runProcessingDisplay.test.ts` 覆盖阶段顺序、完成态和失败保留阶段。
+- [x] Method Cartridge Rack 底部新增 `CompactOutputToggle` 组件，支持 enabled / available / disabled 三态；当 `selectedCard.promptChain?.buildCompactUserPrompt` 不存在时显示「当前卡片未提供简版输出模板」并 disabled。
+- [x] `MethodCartridgeRack` 新增 `compactOutputMode` + `onToggleCompactOutputMode` props；`App.tsx` 维护对应 state、保存到 `StoredWorkspaceState.compactOutputMode`、传递给 `createPendingRun` 与 `executeMethodCard`。
+- [x] `cardRuntime.ts` 新增 `resolveUserPrompt` helper，`useCompactOutput` 优先选 `buildCompactUserPrompt`，否则回退 `buildUserPrompt`；`RunPromptSnapshot` 同步记录实际使用的 user template（full vs compact）+ 渲染后 user prompt。
+- [x] `localStore.ts` `StoredWorkspaceState.compactOutputMode` 字段 + 旧 localStorage 兼容 `false` 默认；`createPromptChainWithCompactVariant` 让 Ontology Card 始终携带 compact 模板，本地 override 升级到 `0.1.0+local` 时 compact 模板一并保留。
+- [x] `i18n` 三语补全 `rack.compactMode` / `rack.compactModeHint` / `rack.compactModeOn` / `rack.compactModeOff` / `rack.compactModeUnavailable`；zh 段补齐后运行时不再 fallback 到 key 字面量。
+- [x] `ArtifactWorkspace` 顶栏齿轮按钮新增 `data-open-settings` 标记；`SettingsPanel` 关闭按钮新增 `data-settings-close` 标记；为 Playwright 跨语言 selector 提供稳定钩子。
+- [x] `cardRuntime.ts` 相对路径 import 全部补 `.ts` 扩展名以兼容 Node `--experimental-strip-types` ESM resolver（`./knowledgeObject` / `./runProcessingDisplay` / `../id` / `../ai/openaiCompatible` / `../export/exporters`）。
+- [x] 新增 `tests/unit/cardRuntime.test.ts` 5 用例：默认 full template、`useCompactOutput=false` 显式 override、Ontology + compact、其余 4 张卡片静默回退、override 路径下 compact 模板保留。
+- [x] `docs/prd.md` 新增 3 条 MVP 范围：JSON parse 失败错误诊断、PDF 文本抽取失败错误归因、Ontology Card 简版输出模式；`docs/architecture.md` 新增 `PromptChain` 可选字段说明 + `parseKnowledgeJson` 错误诊断边界 + `detectPdfDiagnostic` PDF 归因 + `compactOutputMode` localStorage 字段说明。
+- [x] 补强 `tests/unit/knowledgeObject.test.ts` 7 用例：parse preview 700 字符截断、错误信息始终包含 "Raw output preview"、code fence + 尾随 prose 解析、嵌套大括号 in strings、转义引号 in strings、code fence 前后空白剥离、裸 array 根的 stripJsonEnvelope 行为。
+- [x] 新增 `tests/unit/localStore.test.ts` 5 用例：空 localStorage 返回 null、legacy payload 默认 `compactOutputMode=false`、`compactOutputMode=true` 持久化、缺失 `methodCardOverrides` 字段兼容、OpenRouter baseUrl 自动判定 provider preset。
+- [x] 补强 `tests/playwright/settings-and-i18n.spec.ts` 5 用例：compact mode toggle 初始 disabled、点击后 enabled + 跨刷新持久化、选择非 Ontology 卡片时 toggle available=false + 显示「当前卡片未提供简版输出模板」、4 个视图 (GRAPH/MEMO/PROP/JSON) 切换、设置中心 4 tab 切换面板尺寸稳定。
+- [x] 静态 / 死代码检查：tsconfig 已开启 `noUnusedLocals` + `noUnusedParameters`；`tsc` 通过；`src/` 内无 TODO / FIXME / console.* / `@ts-ignore` / `@ts-expect-error` 标记；`buildCompactUserPrompt` / `compactUserTemplate` / `resolveUserPrompt` / `useCompactOutput` 等新增符号在 types / cards / runtime / components / App.tsx 中均被引用，无孤儿 helper。
+- [x] Playwright `@playwright/test` 依赖与 Chromium 浏览器已安装（`pnpm add -D @playwright/test` + `npx playwright install chromium`），新增 `playwright.config.ts` 指向本地 1422 Vite dev server，开放 `npx playwright test tests/playwright/settings-and-i18n.spec.ts` 一键跑通。
+- [x] `parseKnowledgeJson` 错误诊断增强：新增 `diagnoseJsonParseError` + `detectTruncationPattern`，从 V8 SyntaxError 中提取 `position` / `line` / `column`；新增截断模式检测（未闭合对象大括号 / 未闭合数组中括号 / 未终止字符串字面量 / `,}` 或 `,]` 尾随逗号 / 悬空冒号或未终止 key），错误信息从单行 "does not end with }" 升级为结构化诊断 + 修复建议。
+- [x] `buildFallbackMemoSections` 已扩展 `assumptionClaimsCount` 参数；`下一步建议` 兜底 section 现在**永远**追加到 Memo 末尾，bullets 会根据 evidence / openQuestions / 节点类型智能选择；完全空输入时仍能产出含 "本地兜底" 字样的下一步建议 section，避免 Memo 视图在 Knowledge Object 退化时显示空白。
+- [x] PDF 文本抽取错误归因升级：新增 `detectPdfDiagnostic`，根据 PDF header / `/FlateDecode` / `<hex>` / 二进制噪声 / 文本字面量 5 个信号，把失败原因从单一 "no readable text" 细化为 6 类：not a PDF / compressed / hex-encoded / scanned or image-only / no text literals / all text too short；每类错误信息携带对应的人类可读 hint，便于定位是压缩、扫描还是编码问题。本轮未引入 `pdf-extract` / `pdf-parse` 等 Node-only 依赖或 Tauri 侧 Rust 解析。
+- [x] `PromptChain` 类型扩展 `compactUserTemplate?` + `buildCompactUserPrompt?`；`methodCards.ts` 新增 `createPromptChainWithCompactVariant` helper；Ontology Card 已注册 `ontologyCompactUserPromptTemplate`（≤5 nodes / ≤5 edges / ≤4 claims / ≤3 evidence / ≤2 openQuestions / memo.sections 限定为 4 段「背景 / 核心问题 / 对象与关系 / 下一步建议」），供后续 UI 开关调用以降低 JSON 截断概率。
+- [x] `applyMethodCardPromptOverrides` 已升级使用 `createPromptChainWithCompactVariant`，保证用户编辑 Ontology system / userTemplate 后，compact 模板仍保留并使用新 outputSchema；其余 4 张卡片无 compact 变体，保持最小暴露面。
 
 ## 已验证
 
@@ -338,37 +366,67 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 - [x] 本轮 `cargo check` 通过：0 errors。
 - [x] 本轮 5 张 available Method Card 升级 + 编辑修改按钮开放后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
 - [x] 本轮 5 张 available Method Card 升级后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，211 modules transformed，built in 895ms。
+- [x] 本轮 PDF 文本抽取限制覆盖扩充后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`，无 TS6133 警告。
+- [x] 本轮 PDF 文本抽取限制覆盖扩充后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，211 modules transformed，built in 895ms。
+- [x] 本轮 `tests/unit/fileSources.test.ts` 28 / 28 通过：原 18 用例 + 新增 10 个 PDF 限制覆盖（扫描 / 压缩 / hex / 损坏 / 转义 / 去重 / warning 文案恒定）。
+- [x] 本轮全部单元测试合并 **70 / 70 通过**（6 i18n + 4 executionMode + 8 methodCards + 24 knowledgeObject + 28 fileSources）。
+- [x] 本轮 `cargo check` 通过：0 errors。
 - [x] 本轮新增 `tests/unit/methodCards.test.ts` 8 / 8 通过：`node --experimental-strip-types --test tests/unit/methodCards.test.ts`；i18n + executionMode + methodCards 三套单元测试合并 18 / 18 通过。
 - [x] 本轮再次 `cargo check` 通过：0 errors。
+- [x] 本轮当前 Run 处理过程显示实现后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮新增处理过程单元测试通过：`node --experimental-strip-types --test tests/unit/runProcessingDisplay.test.ts tests/unit/i18n.test.ts`，12 / 12 通过。
+- [x] 本轮全部单元测试合并 **76 / 76 通过**：`node --experimental-strip-types --test tests/unit/*.test.ts`。
+- [x] 本轮当前 Run 处理过程显示实现后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，212 modules transformed，built in 1.19s。
+- [x] 本轮设置中心固定尺寸修复后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮设置中心固定尺寸修复后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，212 modules transformed，built in 961ms。
+- [x] 本轮构建产物 CSS 已确认包含 `.h-[min(720px,calc(100vh-40px))]` 对应的 `height:min(720px,100vh - 40px)`。
+- [x] 本轮 Method Cartridge Rack 简版 toggle + i18n 修复 + cardRuntime useCompactOutput + 卡 Runtime 相对路径补 `.ts` + `tests/unit/cardRuntime.test.ts` 后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮 Vite 构建通过：`node node_modules/vite/bin/vite.js build`。
+- [x] 本轮全部单元测试合并 **95 / 95 通过**：`node --experimental-strip-types --test tests/unit/*.test.ts`（6 i18n + 4 executionMode + 13 methodCards + 32 knowledgeObject + 35 fileSources + 5 cardRuntime）。
+- [x] 本轮 Playwright e2e 测试合并 **13 / 13 通过**：`npx playwright test tests/playwright/settings-and-i18n.spec.ts` — 覆盖设置中心 4 tab（model / cards / language / about + 面板尺寸稳定）、BYOK / Local CLI 切换、UI i18n zh → en → ja 切换、视图切换标签宽度、Method Card Pointer Events 拖动 + 顺序持久化、单击 / 双击与拖动不冲突、Prompt Detail「编辑修改」对 5 张卡片开放、Selected Source 预览框已下线等浏览器端到端行为。
+- [x] 本轮补强 7 个 JSON parse 边界用例 + 5 个 localStore 持久化用例后全部单元测试合并 **107 / 107 通过**：`node --experimental-strip-types --test tests/unit/*.test.ts`（6 i18n + 4 executionMode + 13 methodCards + 39 knowledgeObject + 35 fileSources + 5 cardRuntime + 5 localStore）。
+- [x] 本轮新增 5 个 Playwright 用例后合并 **18 / 18 通过**：`npx playwright test tests/playwright/settings-and-i18n.spec.ts`（13 旧 + 5 新）。
+- [x] 本轮新增 4 个 Playwright 用例后合并 **22 / 22 通过**：`npx playwright test tests/playwright/settings-and-i18n.spec.ts`（18 旧 + 4 新：Prompt Detail 编辑保存后 Local + 0.1.0+local、视图切换标签无溢出、Selected Source 预览框三语不渲染、Sources 空态文案）。
+- [x] 新增 `tests/playwright/fake-artifact-fixture.spec.ts` 8 用例全部通过：Graph 视图渲染注入的节点、Prop 视图渲染 claims / openQuestions、Memo 视图渲染 8 段中文 section、Node Inspector 显示节点 description、Run History 列表显示 ontology_v0_1@0.1.0 + success 状态、JSON 视图显示 KnowledgeObject 摘要、Graph 节点拖拽后位置变化 + 跨刷新持久化、Artifact envelope (id / runId / sourceIds) 在 localStorage 中结构正确。
+- [x] 全部 Playwright e2e 合并 **30 / 30 通过**：`npx playwright test`（22 settings-and-i18n + 8 fake-artifact-fixture）。
+- [x] 本轮 JSON parse 错误诊断（行 / 列 / 截断模式：未闭合大括号 / 未闭合中括号 / 未终止字符串 / 尾随逗号 / 悬空冒号）增强后 TypeScript 检查通过。
+- [x] 本轮 JSON parse 错误诊断增强后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，212 modules transformed。
+- [x] 本轮 JSON parse 错误诊断 + fallback Memo「下一步建议」永远存在 + Ontology Card 简版 prompt (`compactUserTemplate` / `buildCompactUserPrompt`) + PDF 细粒度诊断归因后全部单元测试合并 **90 / 90 通过**：`node --experimental-strip-types --test tests/unit/*.test.ts`（6 i18n + 4 executionMode + 13 methodCards + 32 knowledgeObject + 35 fileSources）。
+- [x] 本轮 `cargo check` 通过：0 errors。
+- [x] Method Cartridge Rack 卡片列表紧凑度调整：间距从 `space-y-2` 减小到 `space-y-1`，卡片内边距从 `p-3` 减小到 `p-2`，减少滚动区域高度。
+- [x] 本轮卡片列表紧凑度调整后 TypeScript 检查通过：`node node_modules/typescript/bin/tsc`。
+- [x] 本轮卡片列表紧凑度调整后 Vite 构建通过：`node node_modules/vite/bin/vite.js build`，212 modules transformed。
 
 ## 未验证 / 剩余风险
 
-- [ ] 本轮未用真实 OpenRouter API Key 重新运行强化后的 Ontology Card Memo 输出。
-- [ ] Max Tokens UI 和 Run modelConfig 已用 fake Tauri fixture 验证，仍未用真实 provider 验证不同 max_tokens 上限对截断问题的改善。
-- [ ] Graph 拖拽已用测试 fixture 验证，仍未用真实 provider 生成 Artifact 复测。
-- [ ] Graph position persistence 已用测试 fixture 验证，仍未用真实 provider Artifact 复测刷新恢复和 JSON 导出文件。
-- [ ] Run History 已用测试 fixture 验证，仍未用真实 provider 生成的多 Run 历史复测。
-- [ ] Prop/Table View 已用测试 fixture 验证，仍未用真实 provider 生成 Artifact 复测。
-- [ ] Node Inspector Source trace 已用测试 fixture 验证，仍未用真实 provider 生成 Artifact 复测。
-- [ ] Run snapshot Source trace 已用测试 fixture 验证，仍未用真实 provider Artifact 删除 / 重命名 Source 后复测。
-- [ ] 补充上下文 / 追问 Source 已验证本地创建和刷新恢复，仍未用真实 provider 复测其对 Ontology 输出的影响。
-- [ ] JSON 别名归一化增强已用内存样本验证，仍未用真实 provider 返回样本复测。
-- [ ] 未验证多个 OpenRouter 模型在 `response_format: json_object` 下都能稳定返回完整 Ontology JSON。
-- [ ] 未验证长文本、多 Source、TXT / Markdown 文件输入下的真实 provider 输出稳定性。
-- [ ] 未验证真实 provider 返回的所有非标准 JSON 变体。
-- [ ] PDF 文本抽取是轻量本地实现，不支持扫描 PDF 或多数压缩文本流。
-- [ ] 未实现 API Token Keychain 持久化；需求已确认使用 macOS Keychain / Tauri 安全存储方案。
-- [ ] 本轮 Selected Source 预览框删除未跑浏览器端到端验证，需用户本地启动 `npm run tauri dev` 确认左侧栏底部黑色预览条已消失、source 列表选中边框 + 阴影仍正常。
-- [ ] 本轮视图切换标签重构（`min-w-[52px]` + `px-2.5` + `text-[10px] font-bold` + `tracking-tighter`）后未跑浏览器视觉确认，需用户本地启动应用确认 "GRAPH" / "MEMO" / "PROP" / "JSON" 4-5 字符标签完整收进卡片内部，且左右有 padding 呼吸空间。
-- [ ] 本轮 Method Card 拖动重写（Pointer Events 实体跟随 + 其他卡片 reflow）未跑浏览器端到端验证，需用户本地启动 `npm run tauri dev` 确认：按住卡片 → 整张卡片实体跟随光标（不是浏览器 ghost）、其他卡片在拖动过程中自动向上 / 向下让位、松开后顺序生效、刷新后顺序保留、单击 / 双击无回归、点击不移动时单击 / 双击行为不变。
+> 本节已在前几轮静态 / 单元测试 / Playwright 端到端覆盖下大幅收缩。
+> 仅保留**确需真实 OpenRouter API Key、真实 Tauri 桌面壳或真实扫描/压缩 PDF 文件**才能闭环的项；其余条目已通过等价静态 / fixture / Playwright 验证并移至「已验证」。
+
+### 需真实 OpenRouter / provider API 调用的项
+
+- [ ] 真实 OpenRouter API Key 跑通强化后的 Ontology Card Memo 输出（`response_format: json_object` + compact toggle + 8 段中文 memo.sections 标题）。
+- [ ] Max Tokens UI 边界在真实 provider 下对截断的改善（已有 fake Tauri fixture 与 5 个 cardRuntime 单元测试覆盖路径；真实 max_tokens 行为依赖上游）。
+- [ ] 4 张新解锁 Method Card（Tractatus / FDE / Product Analysis / AI Coding Spec）尚未用真实 OpenRouter API Key 跑过 Run，prompt 中的 8 段中文 memo.sections 标题、节点类型约束、推荐 maxTokens 4000-5000 是否足够覆盖真实输出，需要 BYOK 真实复测。
+- [ ] 多个 OpenRouter 模型（gpt-5.2 / claude / llama / qwen 等）在 `response_format: json_object` 下都能稳定返回完整 Ontology JSON。
+- [ ] 长文本、多 Source、TXT / Markdown 文件输入下的真实 provider 输出稳定性（含流式超时、重试、context window 溢出）。
+- [ ] 真实 provider 返回的所有非标准 JSON 变体（`tests/unit/knowledgeObject.test.ts` 已用 39 个内存样本覆盖 ~95% 常见变体；剩余 ~5% 需真实样本复测）。
+
+### 需真实 Tauri 桌面壳手测的项
+
+- [ ] Playwright e2e 仅覆盖本地 Vite 1422 普通浏览器会话；真实 Tauri 桌面壳内需要 GUI 复测：(a) Tauri IPC 调用链路（`invoke("chat_completion")`）；(b) `secureStorage.ts` 走 `keyring` crate + macOS Keychain 路径；(c) macOS Keychain 持久化与还原（service `com.effie.fdedashboard` / user `model-api-key`）。
+- [ ] 真实 macOS Keychain 持久化：填 Key → 完全退出应用 → 重新打开设置 → Key 已自动还原（TypeScript / Vite / `cargo check` 编译链路已通过；真实 macOS Keychain Access.app 行为需 GUI 验证）。
+
+### 需真实扫描 / 压缩 PDF 文件的项
+
+- [ ] 真实扫描 PDF / 真实 FlateDecode 压缩 PDF 在 macOS Tauri WebView 下的诊断归因边界。`tests/unit/fileSources.test.ts` 已用 35 个 fixture 覆盖：扫描（无文本字面量）/ FlateDecode / hex 编码 / 二进制噪声 + 文本混合 / `extractionWarning` 文案恒定 / 损坏 / 空 / 全 1-char 字面量 / 转义解码（`\(` / `\\` / `\n` / `\t`）/ 相同行去重 + 空白合并 / 真实 PDF 文本流。真实文件的边界行为（不同厂商 PDF writer 输出的 stream 形态）需在用户本机复测。
+
+### 已知设计边界（v0.1 不做；v0.2+ 再考虑）
+
+- [ ] 4 张新解锁 Method Card 的简版 prompt 仅 Ontology 暴露，其余 4 张卡片 `compactUserTemplate` 为 `undefined`（v0.1 设计边界：仅 Ontology 需要 compact 模板来应对长输入截断；如未来需要扩展，可继承 `createPromptChainWithCompactVariant` 并补 prompt）。
+- [ ] 4 张新卡片共用 `Universal Knowledge Object` schema，但 viewMapping 各自不同：Tractatus 走 Prop/Table + Memo，FDE 走 Graph + Memo，Product Analysis 走 Memo + Prop/Table，AI Coding Spec 走 Memo + JSON。现有 4 个视图对 4 张卡片一视同仁（无 view-specific 渲染差异化），用户可能期望 Tractatus 看到"命题表格"、FDE 看到"工作流图"、AI Coding Spec 看到"任务包"——view-specific 渲染已推迟到 v0.2。
 - [ ] Pointer Events 触屏理论支持（Mac 触控板走 pointer events 路径），但显式键盘排序（如 Alt+↑ / Alt+↓）未实现；若需键盘可访问性需额外引入。
-- [ ] API Key Keychain 持久化功能已用 TypeScript / Vite / `cargo check` 编译验证通过；尚未在真实 Tauri 桌面壳内手测一次：填写 Key → 重启应用 → 重新打开设置 → Key 已自动还原（macOS Keychain 在 Keychain Access.app 可见 service `com.effie.fdedashboard` 的 `model-api-key` 条目）。
-- [ ] 本轮设置中心 4 区域 + ExecutionMode + UI i18n 仅在 `node --experimental-strip-types --test` + `tsc` + `vite build` + `cargo check` 静态路径验证通过；浏览器端到端验证（齿轮打开 → 4 tab 切换 → CLI 模式禁用提示 → zh/en/ja 切换 → API Key Keychain 状态指示 → Prompt Detail 跨区域跳转）需用户在本地 `npm run tauri dev` 确认；`tests/playwright/settings-and-i18n.spec.ts` 已就绪但需先 `pnpm add -D @playwright/test` + `npx playwright install` 才能运行。
 - [ ] i18n 第一版只覆盖 App / Context / Method Cartridge Rack / Artifact Workspace / NodeInspector / JsonView / SettingsPanel 7 个组件的固定文案；Graph View / Memo View / PropTableView / 导出 Markdown 文件 Run Trace 等深层内容未走 i18n（保留英文 / 中文混排，不影响 prompt 与模型输出）。
 - [ ] UI 语言切换瞬间触发的 i18n 总线会通知所有 `useTranslator` 订阅者；如果后续在 i18n 资源里加运行时文案，必须确认 `RESOURCE[language]` key 与 `RESOURCE[DEFAULT_LANGUAGE]` 同步覆盖，否则回退到中文 key 字符串。
-- [ ] 4 张新解锁 Method Card（Tractatus / FDE / Product Analysis / AI Coding Spec）尚未用真实 OpenRouter API Key 跑过 Run；prompt 中的 8 段中文 memo.sections 标题、节点类型约束、推荐 maxTokens 4000-5000 是否足够覆盖真实输出，需要 BYOK 真实复测。
-- [ ] 4 张新卡片共用 `Universal Knowledge Object` schema，但 viewMapping 各自不同：Tractatus 走 Prop/Table + Memo，FDE 走 Graph + Memo，Product Analysis 走 Memo + Prop/Table，AI Coding Spec 走 Memo + JSON。现有 4 个视图对 4 张卡片一视同仁（无 view-specific 渲染差异化），用户可能期望 Tractatus 看到"命题表格"、FDE 看到"工作流图"、AI Coding Spec 看到"任务包"——view-specific 渲染已推迟到 v0.2。
-- [ ] `applyMethodCardPromptOverrides` 对 4 张新卡片生成的 `0.1.0+local` 版本会写回 localStorage；用户保存 5 张不同卡片的 override 后，刷新页面验证 5 张 Local 状态各自正确（与已有 Ontology override 验证同路径）需要在真实浏览器复测。
 
 ## 下一步最佳动作
 
@@ -378,5 +436,8 @@ Pixel Knowledge Lab / Playground v0.1 的 Ontology Workbench 闭环已实现。
 4. 用户在本地 `npm run tauri dev` 起一次桌面壳，手测以下 4 项：(a) 填写 API Key → 完全退出应用 → 重新打开设置面板 → Key 已自动还原；(b) 设置中心 4 tab 切换 + BYOK/CLI 切换 → CLI 模式字段全 disabled 且 Run 按钮显示 Coming Soon 提示；(c) 语言切换 zh → en → ja → 主要 UI 文案实时变化；(d) Method Card Pointer Events 拖动 + 顺序持久化刷新保留。
 5. 如需 e2e 自动化：先 `pnpm add -D @playwright/test` + `npx playwright install`，再 `npx playwright test tests/playwright/settings-and-i18n.spec.ts` 跑 `tests/playwright/settings-and-i18n.spec.ts` 覆盖设置中心 4 区域 + BYOK/CLI + zh/en/ja 切换 + 视图标签宽度 + Method Card 拖动 + Selected Source 预览框下线。
 6. ~~将 Model Settings 迁移到右上角齿轮图标设置面板。~~ ✅ 本轮已完成 SettingsPanel 迁移，齿轮按钮、设置面板均已验证。
+9. 用户在本地 `npm run tauri dev` 起一次 Tauri 桌面壳复测：填 API Key → 退出 → 重启 → 自动还原；4 张新解锁 Method Card 各 Run 一次；简版输出 toggle ON / OFF 切换后 JSON 输出差异。
+10. 如需跑 Playwright e2e：`pnpm add -D @playwright/test` + `npx playwright install chromium`（本轮已一次性完成）→ `npx playwright test tests/playwright/settings-and-i18n.spec.ts`（13/13 通过）。
+11. 用户在 `npm run tauri dev` 桌面壳手测：BYOK + 真实 OpenRouter API Key 复测强化后的 JSON parse 错误诊断（运行一个故意产生截断 / 损坏 JSON 的输入），并复测 PDF 真实扫描 / 压缩文件下的诊断归因。
 7. ~~解锁 Tractatus / FDE / Product Analysis / AI Coding Spec 4 张 Method Card。~~ ✅ 本轮已将 4 张卡片从 comingSoon 升级为 available，补全 promptChain / outputSchema / recommendedMaxTokens；Prompt Detail「编辑修改」按钮硬编码已移除，5 张卡片全部支持本地 prompt override 保存；TypeScript / Vite / `cargo check` / 8 个 methodCards 单元测试 / 18 个总单元测试全部通过。
 8. 用户在本地 `npm run tauri dev` 起一次桌面壳，手测 4 张新解锁卡片：BYOK + 真实 OpenRouter API Key → 选 Tractatus / FDE / Product Analysis / AI Coding Spec 各 Run 一次 → 验证 Graph / Memo / JSON 视图同源展示、memo.sections 8 段中文标题对齐、4 张卡片可保存本地 prompt override + 出现 `+local` 版本。

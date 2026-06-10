@@ -1,4 +1,4 @@
-import { createId, nowIso } from "../id";
+import { createId, nowIso } from "../id.ts";
 import type {
   EvidenceItem,
   EvidenceRef,
@@ -468,6 +468,7 @@ function buildFallbackMemoSections(args: {
   claims: KnowledgeClaim[];
   evidence: EvidenceItem[];
   openQuestions: string[];
+  assumptionClaimsCount?: number;
 }) {
   const sections: MemoSection[] = [];
 
@@ -535,21 +536,43 @@ function buildFallbackMemoSections(args: {
     });
   }
 
+  // Always append a 下一步建议 section so the Memo is never empty even when
+  // the model returned nothing useful to summarize. This guarantees the Memo
+  // view has a structured layout for any non-empty Knowledge Object.
   const nextStepNodes = args.nodes.filter((n) => n.type === "question" || n.type === "assumption");
-  if (nextStepNodes.length > 0 || args.openQuestions.length > 0) {
-    sections.push({
-      id: "section-next-steps",
-      title: "下一步建议",
-      body: "基于本次分析的建议后续动作。",
-      bullets: [
-        ...(nextStepNodes.length > 0
-          ? nextStepNodes.slice(0, 5).map((n) => `深入验证：${n.label}`)
-          : []),
-        "建议结合更多证据来源对关键假设进行校验。",
-        "可在后续运行中添加补充上下文以进一步澄清开放问题。",
-      ],
-    });
+  const nextStepBullets: string[] = [];
+  if (nextStepNodes.length > 0) {
+    nextStepBullets.push(
+      ...nextStepNodes.slice(0, 5).map((n) => `深入验证：${n.label}`),
+    );
   }
+  if (args.assumptionClaimsCount && args.assumptionClaimsCount > 0) {
+    nextStepBullets.push("建议结合更多证据来源对关键假设进行校验。");
+  }
+  if (args.openQuestions.length > 0) {
+    nextStepBullets.push("可在后续运行中添加补充上下文以进一步澄清开放问题。");
+  }
+  if (args.evidence.length === 0) {
+    nextStepBullets.push("建议追加可引用的来源（Source）以增强证据强度。");
+  }
+  if (
+    args.summary === "" &&
+    args.coreQuestion === "" &&
+    args.nodes.length === 0 &&
+    args.claims.length === 0
+  ) {
+    nextStepBullets.push("模型本次未返回结构化字段，本轮 Memo 由本地兜底生成，请检查 prompt 与 maxTokens 配置后重试。");
+  }
+  if (nextStepBullets.length === 0) {
+    nextStepBullets.push("本轮 Memo 由本地兜底生成，可作为下一轮迭代的基线。");
+  }
+
+  sections.push({
+    id: "section-next-steps",
+    title: "下一步建议",
+    body: "基于本次分析的建议后续动作。",
+    bullets: nextStepBullets,
+  });
 
   return sections;
 }
@@ -574,21 +597,134 @@ function buildParseErrorPreview(jsonText: string) {
   return compact.length > 700 ? `${compact.slice(0, 700)}...` : compact;
 }
 
+interface JsonDiagnostic {
+  reason: string;
+  position?: number;
+  line?: number;
+  column?: number;
+  truncationHint?: string;
+}
+
+const JSON_POSITION_PATTERN = /position\s+(\d+)/i;
+const JSON_LINECOLUMN_PATTERN = /line\s+(\d+)\s+column\s+(\d+)/i;
+
+function computeLineColumn(text: string, position: number) {
+  if (position < 0 || position > text.length) return undefined;
+  let line = 1;
+  let column = 1;
+  for (let i = 0; i < position; i += 1) {
+    if (text[i] === "\n") {
+      line += 1;
+      column = 1;
+    } else {
+      column += 1;
+    }
+  }
+  return { line, column };
+}
+
+function detectTruncationPattern(text: string): string | undefined {
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+
+  // Count braces / brackets to detect imbalance, skipping string content.
+  let braces = 0;
+  let brackets = 0;
+  let inString = false;
+  let escape = false;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (escape) {
+      escape = false;
+      continue;
+    }
+    if (ch === "\\") {
+      escape = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (inString) continue;
+    if (ch === "{") braces += 1;
+    else if (ch === "}") braces -= 1;
+    else if (ch === "[") brackets += 1;
+    else if (ch === "]") brackets -= 1;
+  }
+
+  const parts: string[] = [];
+  if (inString) parts.push("an unterminated string literal");
+  if (braces > 0) parts.push(`${braces} unclosed object brace${braces === 1 ? "" : "s"}`);
+  if (brackets > 0) parts.push(`${brackets} unclosed array bracket${brackets === 1 ? "" : "s"}`);
+  if (braces < 0) parts.push(`${-braces} extra closing object brace${braces === -1 ? "" : "s"}`);
+  if (brackets < 0) parts.push(`${-brackets} extra closing array bracket${brackets === -1 ? "" : "s"}`);
+
+  if (parts.length === 0) {
+    if (/,\s*[}\]]/.test(trimmed)) {
+      parts.push("a trailing comma before } or ] (invalid in strict JSON)");
+    } else if (/[{,]\s*"\s*:?\s*$/.test(trimmed)) {
+      parts.push("a dangling colon or unterminated key (key with no value)");
+    }
+  }
+
+  return parts.length > 0
+    ? ` The output appears truncated or malformed: ${parts.join(", ")}.`
+    : undefined;
+}
+
+function diagnoseJsonParseError(error: unknown, jsonText: string): JsonDiagnostic {
+  const reason = error instanceof Error ? error.message : String(error);
+  const diagnostic: JsonDiagnostic = { reason };
+
+  const positionMatch = JSON_POSITION_PATTERN.exec(reason);
+  if (positionMatch) {
+    const position = Number.parseInt(positionMatch[1], 10);
+    if (Number.isFinite(position)) {
+      diagnostic.position = position;
+      const coords = computeLineColumn(jsonText, position);
+      if (coords) {
+        diagnostic.line = coords.line;
+        diagnostic.column = coords.column;
+      }
+    }
+  }
+
+  const lineColMatch = JSON_LINECOLUMN_PATTERN.exec(reason);
+  if (lineColMatch) {
+    diagnostic.line = Number.parseInt(lineColMatch[1], 10);
+    diagnostic.column = Number.parseInt(lineColMatch[2], 10);
+  }
+
+  diagnostic.truncationHint = detectTruncationPattern(jsonText);
+  return diagnostic;
+}
+
+function buildParseErrorMessage(jsonText: string, diagnostic: JsonDiagnostic) {
+  const parts: string[] = [`JSON parsing failed: ${diagnostic.reason}.`];
+  if (typeof diagnostic.line === "number" && typeof diagnostic.column === "number") {
+    parts.push(` Near line ${diagnostic.line}, column ${diagnostic.column}.`);
+  }
+  if (diagnostic.truncationHint) {
+    parts.push(diagnostic.truncationHint);
+  }
+  if (diagnostic.reason.includes("Unexpected") || diagnostic.reason.includes("Unexpected end")) {
+    parts.push(
+      " The model returned invalid JSON. Check for unescaped quotes, trailing commas, or unterminated strings.",
+    );
+  } else {
+    parts.push(" The model returned invalid JSON.");
+  }
+  parts.push(` Raw output preview: ${buildParseErrorPreview(jsonText)}`);
+  return parts.join("");
+}
+
 export function parseKnowledgeJson(raw: string) {
   const jsonText = stripJsonEnvelope(raw);
   try {
     return JSON.parse(jsonText) as unknown;
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
-    const trimmed = jsonText.trim();
-    const truncationHint =
-      trimmed && !trimmed.endsWith("}")
-        ? " The output appears truncated because it does not end with a closing object brace."
-        : "";
-
-    throw new Error(
-      `JSON parsing failed: ${reason}.${truncationHint} The model returned invalid JSON. Raw output preview: ${buildParseErrorPreview(jsonText)}`,
-    );
+    throw new Error(buildParseErrorMessage(jsonText, diagnoseJsonParseError(error, jsonText)));
   }
 }
 
@@ -650,6 +786,7 @@ export function normalizeKnowledgeObject(
           claims,
           evidence,
           openQuestions,
+          assumptionClaimsCount: claims.filter((c) => c.type === "assumption").length,
         });
 
   return {

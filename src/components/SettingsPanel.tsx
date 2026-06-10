@@ -147,7 +147,10 @@ export function SettingsPanel({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <section className="flex max-h-[88vh] w-[min(720px,calc(100vw-40px))] flex-col overflow-hidden border border-[#232821] bg-[#fffaf0] shadow-[8px_8px_0_#232821]">
+      <section
+        className="flex h-[min(720px,calc(100vh-40px))] w-[min(720px,calc(100vw-40px))] flex-col overflow-hidden border border-[#232821] bg-[#fffaf0] shadow-[8px_8px_0_#232821]"
+        data-settings-panel="root"
+      >
         <header className="flex h-[58px] shrink-0 items-center justify-between border-b border-[#232821] bg-[#20251f] px-5">
           <p className="text-[11px] font-black uppercase text-[#b2c8b7]">
             {t("settings.title")}
@@ -155,6 +158,7 @@ export function SettingsPanel({
           <button
             className="border border-[#596258] bg-[#2b312b] px-3 py-1 text-xs font-black uppercase text-[#fffaf0] transition hover:border-[#fffaf0]"
             onClick={onClose}
+            data-settings-close
             type="button"
           >
             {t("settings.close")}

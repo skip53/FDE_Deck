@@ -20,6 +20,13 @@ export interface StoredWorkspaceState {
   methodCardOverrides: MethodCardPromptOverride[];
   methodCardOrder?: string[];
   selectedRunId?: string;
+  /**
+   * Global toggle that asks the currently-selected ontology card to render
+   * its user prompt via the compact template (≤5 nodes / ≤4 claims / etc.)
+   * on the next Run. Other cards ignore the toggle because they do not
+   * expose a compact template.
+   */
+  compactOutputMode?: boolean;
 }
 
 export function loadWorkspaceState() {
@@ -35,6 +42,7 @@ export function loadWorkspaceState() {
         provider: parsed.settings.baseUrl.includes("openrouter.ai") ? "openrouter" : "openaiCompatible",
         language: "zh",
       },
+      compactOutputMode: parsed.compactOutputMode ?? false,
     };
   } catch {
     return null;

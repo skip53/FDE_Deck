@@ -141,6 +141,7 @@ export function ArtifactWorkspace({
           <button
             className="flex h-9 w-9 items-center justify-center border border-[#232821] bg-[#f5efe2] text-[#20251f] transition hover:bg-[#20251f] hover:text-[#fffaf0]"
             onClick={onOpenSettings}
+            data-open-settings
             title={t("artifact.settings")}
             type="button"
           >

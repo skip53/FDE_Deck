@@ -77,6 +77,13 @@ Pixel Knowledge Lab / Playground
 
 `promptChain` 需要同时包含可展示和可编辑的 system prompt、user prompt template，以及运行时将 template 渲染成实际 user prompt 的能力。
 
+可选字段：
+
+- `compactUserTemplate`：紧凑版 user prompt template，主要用于降低长来源 / 容易截断的 provider 输出下的 JSON 截断概率。
+- `buildCompactUserPrompt(sources, caseRecord)`：在 `compactUserTemplate` 存在时与 `buildUserPrompt` 并存；调用方通过 `useCompactOutput` 参数二选一。
+
+第一版仅 Ontology Card 暴露紧凑版模板；其余 4 张卡片 `compactUserTemplate` 为 `undefined`，运行时对 `useCompactOutput=true` 静默回退到 full template，避免 UI toggle 出现不一致行为。
+
 当用户保存本地 prompt override 时，override 只覆盖对应 Method Card 的 prompt 内容，不改变 Base OS、Source、Artifact 或模型设置边界。
 
 Run 需要记录本次实际使用的 prompt 快照，包括 system prompt、user prompt template、渲染后的 user prompt、输出 schema、输入要求、处理步骤和模型策略，避免后续修改卡片 prompt 后无法解释历史 Artifact。
@@ -144,6 +151,15 @@ Tauri Rust 层负责：
 
 如果模型返回内容但前端 JSON 解析或归一化失败，失败 Run 可保留 `rawOutput`。Artifact Workspace 的 Run Failed 状态只读取该 Run 上的 `error` 和截断 `rawOutput` 预览，用于调试输出截断、非 JSON 或 schema 漂移；它不创建新的 Artifact，也不持久化 API Key。
 
+JSON parse 错误诊断（`src/lib/runtime/knowledgeObject.ts:parseKnowledgeJson`）：
+
+- 从 V8 SyntaxError 中提取 `position` / `line` / `column`（V8 某些版本不提供 position 时跳过）。
+- 通过 brace / bracket 平衡扫描检测未闭合对象 / 数组 / 未终止字符串字面量。
+- 通过正则 `/,\s*[}\]]/` 检测 `,}` / `,]` 尾随逗号。
+- 通过正则 `/[{,]\s*"\s*:?\s*$/` 检测悬空冒号或未终止 key。
+- 输出 preview 限制 700 字符以内，附带 "Raw output preview: ..." 提示。
+- 错误信息始终包含 "The model returned invalid JSON." + 修复建议（"Check for unescaped quotes, trailing commas, or unterminated strings."）。
+
 ## 本地保存
 
 第一版需要保存：
@@ -157,6 +173,14 @@ Tauri Rust 层负责：
 - UI 语言偏好（同时持久化到 `localStorage['pixel-knowledge-lab:language']` 供 i18n 模块直接读取）
 - Method Card 本地 prompt override
 - Method Card 列表显示顺序（`StoredWorkspaceState.methodCardOrder: string[]`，按 card id 排列；缺省时回退到静态数组顺序）
+- 简版输出模式偏好（`StoredWorkspaceState.compactOutputMode: boolean`，缺省 false；UI 在 Method Cartridge Rack 底部提供 toggle，仅对选中的 Ontology Card 生效）
+
+PDF 文本抽取错误归因（`src/lib/source/fileSources.ts:extractBasicPdfText`）：
+
+- 通过 5 个信号区分失败原因：`%PDF-` header / `/FlateDecode` / `<hex>` 字符串 / 二进制噪声 / 文本字面量。
+- 6 类诊断结果：`not a PDF` / `compressed` / `hex-encoded` / `scanned or image-only` / `no text literals` / `all text too short`。
+- 每类错误信息附带针对性 hint（"the stream is FlateDecode-compressed (the lightweight parser does not inflate)" 等），便于用户判断是改用 TXT / Markdown 还是用 OCR 重新生成。
+- 文档边界：本轮未引入 `pdf-extract` / `pdf-parse` 等 Node-only 依赖或 Tauri 侧 Rust 解析；如未来需要真正解析 FlateDecode 压缩或扫描 PDF，需评估新依赖。
 
 API Token 不写入 localStorage、不写入普通配置文件、不出现在 Run、Artifact、导出文件或 Prompt Detail 中；它通过 Rust `keyring` crate（`keyring = "3"`，features: `apple-native` / `windows-native` / `sync-secret-service`）写入操作系统原生安全存储（macOS Keychain / Windows Credential Manager / Linux Secret Service）。Tauri 侧提供三个 commands：
 
@@ -168,7 +192,7 @@ keychain entry 固定为 service `com.effie.fdedashboard` / user `model-api-key`
 
 ## 设置中心（4 区域 Tab 化）
 
-设置中心由 App 右上角齿轮按钮打开，是 modal 形式的面板，尺寸 `w-[min(720px,calc(100vw-40px))]`，`max-h-[88vh]`，内部左侧为 vertical nav，右侧为详情区。
+设置中心由 App 右上角齿轮按钮打开，是 modal 形式的面板，尺寸固定为 `w-[min(720px,calc(100vw-40px))]` + `h-[min(720px,calc(100vh-40px))]`；切换模型与执行 / 卡片管理 / 界面语言 / 版本信息时外框尺寸不随内容变化，内部左侧为 vertical nav，右侧详情区独立滚动。
 
 四个区域：
 
